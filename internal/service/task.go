@@ -24,6 +24,9 @@ type (
 		ListCircles(ctx context.Context) (*v1.CircleListOutput, error)
 		// SelectCircle 选择当前圈子，校验用户必须是该圈子成员。
 		SelectCircle(ctx context.Context, in v1.CircleSelectReq) (*v1.CircleSelectOutput, error)
+		// GetEnums 返回 task 服务全部业务枚举取值，供前端联调与文档查阅。
+		// 枚举值统一引用 consts 包常量，避免与业务校验脱节。
+		GetEnums(ctx context.Context, in v1.EnumsReq) (*v1.EnumsOutput, error)
 		// Login 根据登录方式完成 task 用户登录。
 		Login(ctx context.Context, in v1.UserLoginReq) (*v1.LoginOutput, error)
 		// ListMembers 查询圈子成员列表。

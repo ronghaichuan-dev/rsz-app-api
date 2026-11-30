@@ -35,6 +35,8 @@ func (s *sTask) Login(ctx context.Context, in v1.UserLoginReq) (*v1.LoginOutput,
 }
 
 // loginGuest 创建或复用同设备游客账号。
+// 并发下同设备可能同时创建账号，uk_guest_device 唯一索引保证只有一个成功；
+// 冲突方回滚事务后重试读取已有账号，避免返回错误或产生重复账号。
 func (s *sTask) loginGuest(ctx context.Context, deviceId string) (*v1.LoginOutput, error) {
 	var out *v1.LoginOutput
 	err := utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -50,6 +52,17 @@ func (s *sTask) loginGuest(ctx context.Context, deviceId string) (*v1.LoginOutpu
 				"device_id":    deviceId,
 			})
 			if err != nil {
+				// 唯一键冲突：同一设备已被并发请求创建，重试读取。
+				if isDuplicateKeyErr(err) {
+					account, err = s.findGuestByDevice(ctx, tx, deviceId)
+					if err != nil {
+						return err
+					}
+					if account != nil {
+						out, err = s.issueSession(ctx, tx, account)
+						return err
+					}
+				}
 				return err
 			}
 		}
@@ -57,6 +70,14 @@ func (s *sTask) loginGuest(ctx context.Context, deviceId string) (*v1.LoginOutpu
 		return err
 	})
 	return out, err
+}
+
+// isDuplicateKeyErr 判断是否为 MySQL 唯一键冲突（1062）。
+func isDuplicateKeyErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	return strings.Contains(err.Error(), "Duplicate entry") || strings.Contains(err.Error(), "1062")
 }
 
 // loginOAuth 校验第三方 identityToken 后创建、复用或升级账号。

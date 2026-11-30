@@ -294,9 +294,19 @@ func (s *sTask) CancelTask(ctx context.Context, in v1.TaskCancelReq) (*v1.TaskCa
 		if definition.IsEmpty() {
 			return gerror.NewCode(gcode.CodeNotFound, "task definition not found")
 		}
-		if _, err = tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).Where("id", in.OccurrenceId).
-			Data(map[string]any{"status": consts.TaskOccurrenceCancelled}).Update(); err != nil {
+		// CAS 更新：仅当状态仍为 completed 时才取消，防止并发重复取消导致重复扣星。
+		cancelResult, err := tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).
+			Where("id", in.OccurrenceId).Where("status", consts.TaskOccurrenceCompleted).
+			Data(map[string]any{"status": consts.TaskOccurrenceCancelled}).Update()
+		if err != nil {
 			return err
+		}
+		cancelRows, err := cancelResult.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if cancelRows == 0 {
+			return gerror.NewCode(gcode.CodeInvalidParameter, "task occurrence already handled")
 		}
 		memberId := occurrence["member_id"].Uint64()
 		if _, err = tx.Model(consts.TaskCancellationTable).Ctx(ctx).Data(map[string]any{

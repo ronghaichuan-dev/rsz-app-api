@@ -51,7 +51,7 @@ func isPublicTaskPath(path string) bool {
 		return true
 	}
 	switch path {
-	case "/v1/health", "/v1/task/users/login":
+	case "/v1/health", "/v1/task/users/login", "/v1/enums":
 		return true
 	}
 	return false

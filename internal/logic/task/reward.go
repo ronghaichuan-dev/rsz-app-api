@@ -122,20 +122,11 @@ func (s *sTask) RedeemReward(ctx context.Context, in v1.RewardRedeemReq) (*v1.Re
 			return gerror.NewCode(gcode.CodeNotAuthorized, "member is not assigned to this reward")
 		}
 		cost := reward["cost_stars"].Int()
-		balanceRecord, err := tx.Model(consts.TaskStarBalanceTable).Ctx(ctx).Where("member_id", in.MemberId).One()
-		if err != nil {
-			return err
-		}
-		current := 0
-		if !balanceRecord.IsEmpty() {
-			current = balanceRecord["balance"].Int()
-		}
-		if current < cost {
-			return gerror.NewCode(gcode.CodeInvalidParameter, "insufficient star balance")
-		}
 		if err = s.checkRewardCooldownInTx(ctx, tx, reward, in.MemberId); err != nil {
 			return err
 		}
+		// 余额校验交给 changeStarBalanceWithFloor 的原子条件更新，
+		// 避免"先读后扣"在并发下超扣。minBalance=0 保证不会扣成负数。
 		exchangeId, err := tx.Model(consts.TaskRewardExchangeTable).Ctx(ctx).Data(map[string]any{
 			"reward_id":    in.RewardId,
 			"member_id":    in.MemberId,
@@ -146,8 +137,8 @@ func (s *sTask) RedeemReward(ctx context.Context, in v1.RewardRedeemReq) (*v1.Re
 		if err != nil {
 			return err
 		}
-		balance, err := changeStarBalance(ctx, tx, in.MemberId, -cost, consts.TaskLedgerRewardExchange,
-			commoni18n.Tf(ctx, "redeem reward: %s", reward["name"].String()), utils.Uint64String(uint64(exchangeId)))
+		balance, err := changeStarBalanceWithFloor(ctx, tx, in.MemberId, -cost, consts.TaskLedgerRewardExchange,
+			commoni18n.Tf(ctx, "redeem reward: %s", reward["name"].String()), utils.Uint64String(uint64(exchangeId)), 0)
 		if err != nil {
 			return err
 		}

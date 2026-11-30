@@ -159,3 +159,8 @@ func (c *Controller) ListCompletedTasks(ctx context.Context, req *v1.CompletedTa
 func (c *Controller) CompareAnalytics(ctx context.Context, req *v1.AnalyticsCompareReq) (*v1.AnalyticsCompareOutput, error) {
 	return service.Task().CompareAnalytics(ctx, *req)
 }
+
+// GetEnums 处理业务枚举查询请求。
+func (c *Controller) GetEnums(ctx context.Context, req *v1.EnumsReq) (*v1.EnumsOutput, error) {
+	return service.Task().GetEnums(ctx, *req)
+}

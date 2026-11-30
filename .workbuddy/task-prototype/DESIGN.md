@@ -76,6 +76,24 @@ task 是全新独立应用「任务积分」的专属微服务，与 admin、kid
 - **统计**：三个 analytics 接口支持 `zoneId`（如 `Asia/Shanghai`、`America/Los_Angeles`，缺省 UTC），按用户时区解析日历日边界和按天/按小时分桶；bucket 带 `dateMs` UTC 毫秒锚点。
 - **迁移**：000013_task_utc_datetime.sql 用 CONVERT_TZ 将历史 +08:00 墙上时间归一化为 UTC。
 - 验证：数据库 created_at 与 UTC_TIMESTAMP 一致；毫秒时间戳对应正确绝对时间点；同一完成记录在上海时区落在 11:00 桶、洛杉矶时区查 11-29 落在 19:00 桶，双向正确。
+
+## 并发安全与压测（50 万用户目标）
+
+- 压测工具：`hack/loadtest`（go build -o /tmp/loadtest ./hack/loadtest），4 个场景：同设备登录、并发完成同一任务、并发兑换奖励、多用户混合负载。
+- 压测发现并修复的 3 个数据问题：
+  1. **星星余额丢失更新**：changeStarBalance 原为 read-modify-write，20 并发兑换全成功、流水 -400 但余额仅 -20。改为原子 SQL：`INSERT ... ON DUPLICATE KEY` 初始化 + `UPDATE ... SET balance=balance+? WHERE balance+?>=minBalance` + 事务内读回；流水 balance_after 用真实余额。
+  2. **兑换超扣**：余额校验从"先读后判"改为原子条件更新（minBalance=0），20 并发只 5 次成功、余额恰为 0。
+  3. **并发游客登录重复账号**：20 同设备登录创建了 10 个账号。000014 migration 加条件唯一索引 `uk_guest_device ((CASE WHEN account_type='guest' THEN device_id ELSE NULL END))`，loginGuest 捕获 1062 后重试读取。
+  - 另修：CancelTask 加 CAS（Where status=completed + RowsAffected），防并发重复取消重复扣星。
+- 配置：task 三环境连接串加 `maxOpen:100 / maxIdle:30`，关闭 SQL debug。解决 300 并发下 MySQL 连接打满导致的事务 BEGIN 失败（code:52）。
+- 压测结果（修复后）：100 并发全场景数据一致性零异常；兑换恰好 5 次成功余额 0；完成恰好 1 次成功；100 用户混合负载 300 请求全成功、每成员余额精确 15；吞吐 1300-2400 req/s，P99 < 200ms。
+
+## 枚举文档（前端联调）
+
+- 新增公开接口 `GET /v1/enums`（无需登录），返回 14 个分组、60 项枚举，每项含 value/meaning/description。
+- 分组：loginType、accountType、role、taskStatus、changeType、exchangeStatus、repeatRule、timeLimit、theme、weekStart、language、analyticsMetric、analyticsRange、zoneId。
+- 枚举值统一引用 consts / v1 包常量构造，避免与业务校验脱节。
+- Swagger 页面顶部加联调提示条，引导前端先看 /v1/enums；各请求字段的 `v:"in:..."` 校验由 GoFrame 自动生成 OpenAPI enum（19 个字段带 enum 数组）。
 - 验证：`go build ./...` 与 `go test ./...` 全部通过；端到端实测 游客登录→同设备复用→创建圈子→列表→选择 全链路成功；非成员选择他人圈子被拒绝；无令牌访问被拦截。
 
 ## 原型资料

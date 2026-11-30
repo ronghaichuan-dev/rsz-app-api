@@ -15,7 +15,9 @@ database:
   default:
     link: "mysql:root:chuan1992@tcp(127.0.0.1:3306)/rslytics_task?loc=UTC&parseTime=true"
     charset: "utf8mb4"
-    debug: true
+    maxOpen: 100
+    maxIdle: 30
+    debug: false
 
 auth:
   jwt:

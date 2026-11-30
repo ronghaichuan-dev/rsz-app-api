@@ -25,6 +25,10 @@ const swaggerUITemplate = `<!DOCTYPE html>
 	<style>body { margin: 0; padding: 0; }</style>
 	</head>
 	<body>
+		<div style="background:#e8f4fd;border-bottom:1px solid #b6d8f2;padding:12px 24px;font-family:sans-serif;font-size:14px;color:#1a4d80">
+			<strong>联调提示：</strong>全部业务枚举（登录方式 / 角色 / 任务状态 / 流水类型 / 重复规则 / 语言 / 时区等）及其含义，
+			请先查看 <code>GET /v1/enums</code> 接口；各请求字段的合法取值也在下方参数表中以 enum 标注。
+		</div>
 		<redoc spec-url="{SwaggerUIDocUrl}" show-object-schema-examples="true"></redoc>
 		<script type="module" src="/swagger-assets/redoc.standalone.js"></script>
 	</body>

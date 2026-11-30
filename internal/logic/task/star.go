@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/gogf/gf/v2/database/gdb"
@@ -104,32 +105,50 @@ func (s *sTask) GetStarRanking(ctx context.Context, circleId uint64) (*v1.StarRa
 	return &v1.StarRankingOutput{List: items}, nil
 }
 
-// changeStarBalance 在事务内写入星星流水并更新余额投影，返回变动后余额。
+// changeStarBalance 在事务内原子更新星星余额并写入流水，返回变动后余额。
+// 使用数据库行锁保证并发安全，避免 read-modify-write 导致的丢失更新。
 func changeStarBalance(ctx context.Context, tx gdb.TX, memberId uint64, amount int, changeType, title, referenceId string) (int, error) {
+	return changeStarBalanceWithFloor(ctx, tx, memberId, amount, changeType, title, referenceId, 0)
+}
+
+// changeStarBalanceWithFloor 原子增减余额，minBalance 为允许的最低余额（用于兑换防超扣）。
+// 若扣减后余额低于 minBalance，返回 CodeInvalidParameter 且不产生任何变更。
+func changeStarBalanceWithFloor(ctx context.Context, tx gdb.TX, memberId uint64, amount int, changeType, title, referenceId string, minBalance int) (int, error) {
 	if memberId == 0 {
 		return 0, gerror.NewCode(gcode.CodeInvalidParameter, "memberId is required")
 	}
-	record, err := tx.Model(consts.TaskStarBalanceTable).Ctx(ctx).Where("member_id", memberId).One()
+
+	// 1. 原子确保余额记录存在。uk_member_id 唯一索引保证并发下只有一条记录。
+	if _, err := tx.Exec(
+		fmt.Sprintf("INSERT INTO %s (member_id,balance,version) VALUES(?,?,1) ON DUPLICATE KEY UPDATE member_id=member_id", consts.TaskStarBalanceTable),
+		memberId, 0,
+	); err != nil {
+		return 0, err
+	}
+
+	// 2. 原子增减并带余额下限条件。 UPDATE ... WHERE balance+? >= minBalance 保证不超扣。
+	updateSQL := fmt.Sprintf("UPDATE %s SET balance=balance+?, version=version+1 WHERE member_id=? AND balance+?>=?", consts.TaskStarBalanceTable)
+	result, err := tx.Exec(updateSQL, amount, memberId, amount, minBalance)
 	if err != nil {
 		return 0, err
 	}
-	balance := amount
-	if !record.IsEmpty() {
-		balance = record["balance"].Int() + amount
-		if _, err = tx.Model(consts.TaskStarBalanceTable).Ctx(ctx).
-			Where("id", record["id"]).
-			Data(map[string]any{"balance": balance}).Update(); err != nil {
-			return 0, err
-		}
-	} else {
-		if _, err = tx.Model(consts.TaskStarBalanceTable).Ctx(ctx).Data(map[string]any{
-			"member_id": memberId,
-			"balance":   balance,
-			"version":   1,
-		}).Insert(); err != nil {
-			return 0, err
-		}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return 0, err
 	}
+	if affected == 0 {
+		return 0, gerror.NewCode(gcode.CodeInvalidParameter, "insufficient star balance")
+	}
+
+	// 3. 读回变动后的余额（同一事务内，行锁已持有）。
+	record, err := tx.Model(consts.TaskStarBalanceTable).Ctx(ctx).
+		Where("member_id", memberId).Fields("balance").One()
+	if err != nil {
+		return 0, err
+	}
+	balance := record["balance"].Int()
+
+	// 4. 写入流水，balance_after 为原子更新后的真实余额。
 	if _, err = tx.Model(consts.TaskStarLedgerTable).Ctx(ctx).Data(map[string]any{
 		"member_id":     memberId,
 		"change_type":   changeType,
