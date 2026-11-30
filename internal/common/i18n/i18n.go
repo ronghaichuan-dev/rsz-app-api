@@ -34,6 +34,7 @@ func LanguageFromRequest(r *ghttp.Request) string {
 	if r == nil {
 		return consts.DefaultLanguage
 	}
+	// Language 头为用户设置值，system 表示跟随系统，需回退到 Accept-Language 解析。
 	language := utils.NormalizeLanguage(r.Header.Get(consts.HeaderLanguage))
 	if language != "" {
 		return language

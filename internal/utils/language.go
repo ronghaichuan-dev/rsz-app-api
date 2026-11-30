@@ -22,9 +22,25 @@ func NormalizeLanguage(language string) string {
 	lower := strings.ToLower(language)
 	switch lower {
 	case "zh", "zh-cn", "zh-hans", "cn":
-		language = consts.DefaultLanguage
-	case "en", "en-us", "en-gb":
-		language = consts.FallbackLanguage
+		language = consts.LanguageChineseSimplified
+	case "zh-tw", "zh-hk", "zh-hant", "tw", "hk":
+		language = consts.LanguageChineseTraditional
+	case "en", "en-us", "en-gb", "en-au", "en-ca":
+		language = consts.LanguageEnglish
+	case "ja", "ja-jp":
+		language = consts.LanguageJapanese
+	case "ko", "ko-kr":
+		language = consts.LanguageKorean
+	case "fr", "fr-fr", "fr-ca":
+		language = consts.LanguageFrench
+	case "de", "de-de", "de-at", "de-ch":
+		language = consts.LanguageGerman
+	case "es", "es-es", "es-mx", "es-ar":
+		language = consts.LanguageSpanish
+	case "pt", "pt-pt", "pt-br":
+		language = consts.LanguagePortuguese
+	case "it", "it-it", "it-ch":
+		language = consts.LanguageItalian
 	default:
 		language = ""
 	}
@@ -32,4 +48,13 @@ func NormalizeLanguage(language string) string {
 		return ""
 	}
 	return language
+}
+
+// NormalizeSettingLanguage 统一用户设置中的语言标识，额外支持 system 跟随系统。
+func NormalizeSettingLanguage(language string) string {
+	language = strings.TrimSpace(language)
+	if strings.EqualFold(language, consts.LanguageSystem) {
+		return consts.LanguageSystem
+	}
+	return NormalizeLanguage(language)
 }

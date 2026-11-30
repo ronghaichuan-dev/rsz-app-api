@@ -1,0 +1,54 @@
+package v1
+
+import "github.com/gogf/gf/v2/frame/g"
+
+// MemberListOutput 是圈子成员列表业务输出。
+type MemberListOutput struct {
+	List []MemberListItem `json:"list" dc:"成员列表"`
+}
+
+// MemberListItem 是成员列表项。
+type MemberListItem struct {
+	MemberId    uint64 `json:"memberId" dc:"成员编号"`
+	DisplayName string `json:"displayName" dc:"展示名称"`
+	Role        string `json:"role" dc:"角色"`
+	AvatarUrl   string `json:"avatarUrl" dc:"头像地址"`
+	AvatarStyle string `json:"avatarStyle" dc:"虚拟形象样式"`
+	BindStatus  int    `json:"bindStatus" dc:"绑定状态"`
+}
+
+// MemberCreateReq 是添加成员请求。
+type MemberCreateReq struct {
+	g.Meta      `path:"/circles/{circleId}/members" method:"post" tags:"任务积分成员" summary:"添加成员"`
+	CircleId    uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
+	DisplayName string `json:"displayName" v:"required|length:1,64" dc:"成员名称"`
+	Role        string `json:"role" v:"in:administrator,member" dc:"成员角色，默认成员"`
+	AvatarUrl   string `json:"avatarUrl" dc:"头像地址"`
+	AvatarStyle string `json:"avatarStyle" dc:"虚拟形象样式"`
+}
+
+// MemberCreateOutput 是添加成员业务输出。
+type MemberCreateOutput struct {
+	MemberId uint64 `json:"memberId" dc:"成员编号"`
+}
+
+// InvitationCreateReq 是创建邀请码请求。
+type InvitationCreateReq struct {
+	g.Meta     `path:"/circles/{circleId}/invitations" method:"post" tags:"任务积分成员" summary:"创建邀请码"`
+	CircleId   uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
+	InviteRole string `json:"inviteRole" v:"required|in:administrator,member" dc:"邀请角色"`
+	MemberId   uint64 `json:"memberId" dc:"绑定成员编号，0表示不限定"`
+}
+
+// InvitationCreateOutput 是创建邀请码业务输出。
+type InvitationCreateOutput struct {
+	InviteCode  string `json:"inviteCode" dc:"邀请码"`
+	ExpiresAtMs int64  `json:"expiresAtMs" dc:"过期时间Unix毫秒时间戳"`
+}
+
+// InvitationPreviewOutput 是邀请码预览业务输出。
+type InvitationPreviewOutput struct {
+	CircleId   uint64 `json:"circleId" dc:"圈子编号"`
+	CircleName string `json:"circleName" dc:"圈子名称"`
+	InviteRole string `json:"inviteRole" dc:"邀请角色"`
+}

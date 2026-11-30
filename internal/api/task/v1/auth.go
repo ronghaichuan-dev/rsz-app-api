@@ -1,0 +1,20 @@
+package v1
+
+import "github.com/gogf/gf/v2/frame/g"
+
+// UserLoginReq 是 task 服务登录请求。
+type UserLoginReq struct {
+	g.Meta        `path:"/task/users/login" method:"post" tags:"任务积分登录" summary:"游客、Google、Apple 或邀请码登录"`
+	LoginType     string `json:"loginType" v:"required|in:guest,google,apple,invite" dc:"登录方式"`
+	DeviceId      string `json:"deviceId" dc:"设备编号，游客登录必填"`
+	IdentityToken string `json:"identityToken" dc:"授权身份令牌，Google 和 Apple 登录必填"`
+	InviteCode    string `json:"inviteCode" dc:"邀请码，邀请码登录必填"`
+}
+
+// LoginOutput 是登录业务输出。
+type LoginOutput struct {
+	UserId      uint64 `json:"userId" dc:"账号编号"`
+	AccessToken string `json:"accessToken" dc:"访问令牌"`
+	ExpiresIn   int64  `json:"expiresIn" dc:"有效期秒数"`
+	DisplayName string `json:"displayName" dc:"展示昵称"`
+}

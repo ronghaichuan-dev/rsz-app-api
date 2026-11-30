@@ -1,0 +1,57 @@
+package v1
+
+import "github.com/gogf/gf/v2/frame/g"
+
+// NotificationListReq 是通知列表请求。
+type NotificationListReq struct {
+	g.Meta `path:"/notifications" method:"get" tags:"任务积分通知" summary:"查询通知列表"`
+	Limit  int `json:"limit" v:"min:0|max:200" dc:"每页条数"`
+}
+
+// NotificationListOutput 是通知列表业务输出。
+type NotificationListOutput struct {
+	List []NotificationItem `json:"list" dc:"通知列表"`
+}
+
+// NotificationItem 是通知项。
+type NotificationItem struct {
+	Id          uint64 `json:"id" dc:"通知编号"`
+	Title       string `json:"title" dc:"通知标题"`
+	Content     string `json:"content" dc:"通知内容"`
+	NotifyType  string `json:"notifyType" dc:"通知类型"`
+	ReadStatus  int    `json:"readStatus" dc:"是否已读"`
+	CreatedAtMs int64  `json:"createdAtMs" dc:"创建时间Unix毫秒时间戳"`
+}
+
+// NotificationReadReq 是标记通知已读请求。
+type NotificationReadReq struct {
+	g.Meta `path:"/notifications/{id}/read" method:"post" tags:"任务积分通知" summary:"标记通知已读"`
+	Id     uint64 `json:"id" v:"required|min:1" dc:"通知编号"`
+}
+
+// NotificationReadOutput 是标记已读业务输出。
+type NotificationReadOutput struct {
+	Id uint64 `json:"id" dc:"通知编号"`
+}
+
+// UserSettingOutput 是用户设置业务输出。
+type UserSettingOutput struct {
+	Theme         string `json:"theme" dc:"主题"`
+	Language      string `json:"language" dc:"语言"`
+	WeekStart     string `json:"weekStart" dc:"每周起始日"`
+	NotifyEnabled bool   `json:"notifyEnabled" dc:"通知开关"`
+}
+
+// UserSettingUpdateReq 是更新用户设置请求。
+type UserSettingUpdateReq struct {
+	g.Meta        `path:"/settings" method:"put" tags:"任务积分设置" summary:"更新用户设置"`
+	Theme         string `json:"theme" v:"in:,light,dark,system" dc:"主题"`
+	Language      string `json:"language" v:"in:,zh-CN,zh-TW,en,ja,ko,fr,de,es,pt,it,system" dc:"语言，system表示跟随系统"`
+	WeekStart     string `json:"weekStart" v:"in:,monday,sunday" dc:"每周起始日"`
+	NotifyEnabled *bool  `json:"notifyEnabled" dc:"通知开关"`
+}
+
+// UserSettingUpdateOutput 是更新设置业务输出。
+type UserSettingUpdateOutput struct {
+	Theme string `json:"theme" dc:"主题"`
+}

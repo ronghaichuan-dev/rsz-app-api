@@ -1,0 +1,161 @@
+package task
+
+import (
+	"context"
+
+	v1 "rslytics-app-api/internal/api/task/v1"
+	"rslytics-app-api/internal/service"
+)
+
+// Controller 是 task 微服务 HTTP 控制器。
+type Controller struct{}
+
+// New 创建 task 微服务控制器。
+func New() *Controller {
+	return &Controller{}
+}
+
+// Login 处理 task 用户登录请求。
+func (c *Controller) Login(ctx context.Context, req *v1.UserLoginReq) (*v1.LoginOutput, error) {
+	return service.Task().Login(ctx, *req)
+}
+
+// CreateCircle 处理创建圈子请求。
+func (c *Controller) CreateCircle(ctx context.Context, req *v1.CircleCreateReq) (*v1.CircleCreateOutput, error) {
+	return service.Task().CreateCircle(ctx, *req)
+}
+
+// ListCircles 处理圈子列表请求。
+func (c *Controller) ListCircles(ctx context.Context, req *v1.CircleListReq) (*v1.CircleListOutput, error) {
+	return service.Task().ListCircles(ctx)
+}
+
+// SelectCircle 处理选择圈子请求。
+func (c *Controller) SelectCircle(ctx context.Context, req *v1.CircleSelectReq) (*v1.CircleSelectOutput, error) {
+	return service.Task().SelectCircle(ctx, *req)
+}
+
+// ListMembers 处理成员列表请求。
+func (c *Controller) ListMembers(ctx context.Context, req *v1.MemberListReq) (*v1.MemberListOutput, error) {
+	return service.Task().ListMembers(ctx, req.CircleId)
+}
+
+// CreateMember 处理添加成员请求。
+func (c *Controller) CreateMember(ctx context.Context, req *v1.MemberCreateReq) (*v1.MemberCreateOutput, error) {
+	return service.Task().CreateMember(ctx, *req)
+}
+
+// CreateInvitation 处理创建邀请码请求。
+func (c *Controller) CreateInvitation(ctx context.Context, req *v1.InvitationCreateReq) (*v1.InvitationCreateOutput, error) {
+	return service.Task().CreateInvitation(ctx, *req)
+}
+
+// PreviewInvitation 处理邀请码预览请求。
+func (c *Controller) PreviewInvitation(ctx context.Context, req *v1.InvitationPreviewReq) (*v1.InvitationPreviewOutput, error) {
+	return service.Task().PreviewInvitation(ctx, req.InviteCode)
+}
+
+// CreateTask 处理创建任务请求。
+func (c *Controller) CreateTask(ctx context.Context, req *v1.TaskCreateReq) (*v1.TaskCreateOutput, error) {
+	return service.Task().CreateTask(ctx, *req)
+}
+
+// UpdateTask 处理更新任务请求。
+func (c *Controller) UpdateTask(ctx context.Context, req *v1.TaskUpdateReq) (*v1.TaskUpdateOutput, error) {
+	return service.Task().UpdateTask(ctx, *req)
+}
+
+// ListTasks 处理任务列表请求。
+func (c *Controller) ListTasks(ctx context.Context, req *v1.TaskListReq) (*v1.TaskListOutput, error) {
+	return service.Task().ListTasks(ctx, *req)
+}
+
+// CompleteTask 处理完成任务请求。
+func (c *Controller) CompleteTask(ctx context.Context, req *v1.TaskCompleteReq) (*v1.TaskCompleteOutput, error) {
+	return service.Task().CompleteTask(ctx, *req)
+}
+
+// CancelTask 处理取消任务完成请求。
+func (c *Controller) CancelTask(ctx context.Context, req *v1.TaskCancelReq) (*v1.TaskCancelOutput, error) {
+	return service.Task().CancelTask(ctx, *req)
+}
+
+// GetStarBalance 处理星星余额请求。
+func (c *Controller) GetStarBalance(ctx context.Context, req *v1.StarBalanceReq) (*v1.StarBalanceOutput, error) {
+	return service.Task().GetStarBalance(ctx, req.MemberId)
+}
+
+// ListStarLedger 处理星星流水请求。
+func (c *Controller) ListStarLedger(ctx context.Context, req *v1.StarLedgerListReq) (*v1.StarLedgerListOutput, error) {
+	return service.Task().ListStarLedger(ctx, *req)
+}
+
+// AdjustStars 处理手工调整星星请求。
+func (c *Controller) AdjustStars(ctx context.Context, req *v1.StarAdjustReq) (*v1.StarAdjustOutput, error) {
+	return service.Task().AdjustStars(ctx, *req)
+}
+
+// GetStarRanking 处理星星排行榜请求。
+func (c *Controller) GetStarRanking(ctx context.Context, req *v1.StarRankingReq) (*v1.StarRankingOutput, error) {
+	return service.Task().GetStarRanking(ctx, req.CircleId)
+}
+
+// CreateReward 处理创建奖励请求。
+func (c *Controller) CreateReward(ctx context.Context, req *v1.RewardCreateReq) (*v1.RewardCreateOutput, error) {
+	return service.Task().CreateReward(ctx, *req)
+}
+
+// ListRewards 处理奖励列表请求。
+func (c *Controller) ListRewards(ctx context.Context, req *v1.RewardListReq) (*v1.RewardListOutput, error) {
+	return service.Task().ListRewards(ctx, *req)
+}
+
+// RedeemReward 处理兑换奖励请求。
+func (c *Controller) RedeemReward(ctx context.Context, req *v1.RewardRedeemReq) (*v1.RewardRedeemOutput, error) {
+	return service.Task().RedeemReward(ctx, *req)
+}
+
+// ListExchanges 处理兑换历史请求。
+func (c *Controller) ListExchanges(ctx context.Context, req *v1.ExchangeListReq) (*v1.ExchangeListOutput, error) {
+	return service.Task().ListExchanges(ctx, *req)
+}
+
+// HandleExchange 处理兑换状态请求。
+func (c *Controller) HandleExchange(ctx context.Context, req *v1.ExchangeHandleReq) (*v1.ExchangeHandleOutput, error) {
+	return service.Task().HandleExchange(ctx, *req)
+}
+
+// ListNotifications 处理通知列表请求。
+func (c *Controller) ListNotifications(ctx context.Context, req *v1.NotificationListReq) (*v1.NotificationListOutput, error) {
+	return service.Task().ListNotifications(ctx, *req)
+}
+
+// ReadNotification 处理通知已读请求。
+func (c *Controller) ReadNotification(ctx context.Context, req *v1.NotificationReadReq) (*v1.NotificationReadOutput, error) {
+	return service.Task().ReadNotification(ctx, *req)
+}
+
+// GetUserSetting 处理用户设置查询请求。
+func (c *Controller) GetUserSetting(ctx context.Context, req *v1.UserSettingReq) (*v1.UserSettingOutput, error) {
+	return service.Task().GetUserSetting(ctx)
+}
+
+// UpdateUserSetting 处理用户设置更新请求。
+func (c *Controller) UpdateUserSetting(ctx context.Context, req *v1.UserSettingUpdateReq) (*v1.UserSettingUpdateOutput, error) {
+	return service.Task().UpdateUserSetting(ctx, *req)
+}
+
+// GetAnalyticsSummary 处理任务或星星统计汇总请求。
+func (c *Controller) GetAnalyticsSummary(ctx context.Context, req *v1.AnalyticsSummaryReq) (*v1.AnalyticsSummaryOutput, error) {
+	return service.Task().GetAnalyticsSummary(ctx, *req)
+}
+
+// ListCompletedTasks 处理已完成任务明细请求。
+func (c *Controller) ListCompletedTasks(ctx context.Context, req *v1.CompletedTaskListReq) (*v1.CompletedTaskListOutput, error) {
+	return service.Task().ListCompletedTasks(ctx, *req)
+}
+
+// CompareAnalytics 处理成员数据对比请求。
+func (c *Controller) CompareAnalytics(ctx context.Context, req *v1.AnalyticsCompareReq) (*v1.AnalyticsCompareOutput, error) {
+	return service.Task().CompareAnalytics(ctx, *req)
+}

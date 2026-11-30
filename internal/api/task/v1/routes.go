@@ -1,0 +1,43 @@
+package v1
+
+import "github.com/gogf/gf/v2/frame/g"
+
+// CircleListReq 是圈子列表请求。
+type CircleListReq struct {
+	g.Meta `path:"/circles" method:"get" tags:"任务积分圈子" summary:"查询圈子列表"`
+}
+
+// MemberListReq 是成员列表请求。
+type MemberListReq struct {
+	g.Meta   `path:"/circles/{circleId}/members" method:"get" tags:"任务积分成员" summary:"查询成员列表"`
+	CircleId uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
+}
+
+// InvitationPreviewReq 是邀请码预览请求。
+type InvitationPreviewReq struct {
+	g.Meta     `path:"/invitations/{inviteCode}/preview" method:"get" tags:"任务积分成员" summary:"预览邀请码"`
+	InviteCode string `json:"inviteCode" v:"required|length:6,16" dc:"邀请码"`
+}
+
+// InvitationJoinReq 是使用邀请码加入请求。
+type InvitationJoinReq struct {
+	g.Meta     `path:"/invitations/{inviteCode}/join" method:"post" tags:"任务积分成员" summary:"使用邀请码加入"`
+	InviteCode string `json:"inviteCode" v:"required|length:6,16" dc:"邀请码"`
+}
+
+// StarBalanceReq 是星星余额请求。
+type StarBalanceReq struct {
+	g.Meta   `path:"/stars/balance" method:"get" tags:"任务积分星星" summary:"查询星星余额"`
+	MemberId uint64 `json:"memberId" v:"required|min:1" dc:"成员编号"`
+}
+
+// StarRankingReq 是星星排行榜请求。
+type StarRankingReq struct {
+	g.Meta   `path:"/stars/ranking" method:"get" tags:"任务积分星星" summary:"查询星星排行榜"`
+	CircleId uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
+}
+
+// UserSettingReq 是用户设置查询请求。
+type UserSettingReq struct {
+	g.Meta `path:"/settings" method:"get" tags:"任务积分设置" summary:"查询用户设置"`
+}

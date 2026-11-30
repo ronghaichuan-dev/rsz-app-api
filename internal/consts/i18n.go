@@ -13,8 +13,57 @@ const (
 	I18nPath = "manifest/i18n"
 )
 
-// SupportedLanguages 是 kids 接口当前支持的语言列表。
+// 各语言标识常量，供请求头解析、用户设置和语言文件目录统一使用。
+const (
+	// LanguageChineseSimplified 表示简体中文。
+	LanguageChineseSimplified = "zh-CN"
+	// LanguageChineseTraditional 表示繁體中文。
+	LanguageChineseTraditional = "zh-TW"
+	// LanguageEnglish 表示英语。
+	LanguageEnglish = "en"
+	// LanguageJapanese 表示日语。
+	LanguageJapanese = "ja"
+	// LanguageKorean 表示韩语。
+	LanguageKorean = "ko"
+	// LanguageFrench 表示法语。
+	LanguageFrench = "fr"
+	// LanguageGerman 表示德语。
+	LanguageGerman = "de"
+	// LanguageSpanish 表示西班牙语。
+	LanguageSpanish = "es"
+	// LanguagePortuguese 表示葡萄牙语。
+	LanguagePortuguese = "pt"
+	// LanguageItalian 表示意大利语。
+	LanguageItalian = "it"
+	// LanguageSystem 表示跟随系统语言。
+	LanguageSystem = "system"
+)
+
+// SupportedLanguages 是 task 接口当前支持的语言列表。
 var SupportedLanguages = map[string]struct{}{
-	"zh-CN": {},
-	"en":    {},
+	LanguageChineseSimplified:  {},
+	LanguageChineseTraditional: {},
+	LanguageEnglish:            {},
+	LanguageJapanese:           {},
+	LanguageKorean:             {},
+	LanguageFrench:             {},
+	LanguageGerman:             {},
+	LanguageSpanish:            {},
+	LanguagePortuguese:         {},
+	LanguageItalian:            {},
+}
+
+// SettingLanguages 是用户设置中允许保存的语言值，包含跟随系统选项。
+var SettingLanguages = map[string]struct{}{
+	LanguageChineseSimplified:  {},
+	LanguageChineseTraditional: {},
+	LanguageEnglish:            {},
+	LanguageJapanese:           {},
+	LanguageKorean:             {},
+	LanguageFrench:             {},
+	LanguageGerman:             {},
+	LanguageSpanish:            {},
+	LanguagePortuguese:         {},
+	LanguageItalian:            {},
+	LanguageSystem:             {},
 }

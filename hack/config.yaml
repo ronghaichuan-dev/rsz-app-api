@@ -15,6 +15,18 @@
 gfcli:
   gen:
     dao:
+      - link: "mysql:root:chuan1992@tcp(127.0.0.1:3306)/rslytics_task?loc=UTC&parseTime=true"
+        charset: "utf8mb4"
+        group: "task"
+        tables: "task_*"
+        removePrefix: "task_"
+        descriptionTag: true
+        noJsonTag: false
+        noModelComment: false
+        path: "."
+        daoPath: "internal/model/task/dao"
+        doPath: "internal/model/task/do"
+        entityPath: "internal/model/task/entity"
       # - link: "mysql:root:password@tcp(127.0.0.1:3306)/rslytics_admin?loc=Local&parseTime=true"
       #   group: "admin"
       #   tables: "admin_*"
