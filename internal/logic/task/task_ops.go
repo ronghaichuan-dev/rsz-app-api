@@ -161,7 +161,8 @@ func (s *sTask) ListTasks(ctx context.Context, in v1.TaskListReq) (*v1.TaskListO
 	}
 	model := utils.TaskDB(ctx).Model(consts.TaskOccurrenceTable+" o").Ctx(ctx).
 		LeftJoin(consts.TaskDefinitionTable+" t", "t.id = o.task_id").
-		Fields("t.id AS task_id,o.id AS occurrence_id,o.member_id,t.title,t.icon,o.due_date,o.status,t.reward_stars,t.require_photo").
+		LeftJoin(consts.TaskTagTable+" g", "g.id = t.tag_id AND g.deleted_at IS NULL").
+		Fields("t.id AS task_id,o.id AS occurrence_id,o.member_id,t.title,t.icon,t.tag_id,g.name AS tag_name,g.color AS tag_color,g.icon AS tag_icon,o.due_date,o.status,t.reward_stars,t.require_photo").
 		Where("t.circle_id", in.CircleId).
 		Where("t.status", 1)
 	if in.MemberId > 0 {
@@ -198,6 +199,10 @@ func (s *sTask) ListTasks(ctx context.Context, in v1.TaskListReq) (*v1.TaskListO
 			MemberId:     record["member_id"].Uint64(),
 			Title:        record["title"].String(),
 			Icon:         record["icon"].String(),
+			TagId:        record["tag_id"].Uint64(),
+			TagName:      record["tag_name"].String(),
+			TagColor:     record["tag_color"].String(),
+			TagIcon:      record["tag_icon"].String(),
 			DueDate:      record["due_date"].String(),
 			Status:       record["status"].String(),
 			RewardStars:  record["reward_stars"].Int(),

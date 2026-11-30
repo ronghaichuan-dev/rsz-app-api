@@ -63,6 +63,14 @@ type (
 		AdjustStars(ctx context.Context, in v1.StarAdjustReq) (*v1.StarAdjustOutput, error)
 		// GetStarRanking 查询圈子内成员星星排行榜。
 		GetStarRanking(ctx context.Context, circleId uint64) (*v1.StarRankingOutput, error)
+		// ListTags 查询圈子的标签列表（不含已删除）。
+		ListTags(ctx context.Context, in v1.TagListReq) (*v1.TagListOutput, error)
+		// CreateTag 在圈子内创建标签。
+		CreateTag(ctx context.Context, in v1.TagCreateReq) (*v1.TagCreateOutput, error)
+		// UpdateTag 更新圈子内的标签。
+		UpdateTag(ctx context.Context, in v1.TagUpdateReq) (*v1.TagUpdateOutput, error)
+		// DeleteTag 软删除圈子内的标签；若仍有任务引用则拒绝删除。
+		DeleteTag(ctx context.Context, in v1.TagDeleteReq) (*v1.TagDeleteOutput, error)
 		// CreateTask 创建任务并按重复规则展开实例。
 		CreateTask(ctx context.Context, in v1.TaskCreateReq) (*v1.TaskCreateOutput, error)
 		// UpdateTask 更新任务配置并重建成员分配。

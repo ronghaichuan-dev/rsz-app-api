@@ -71,6 +71,10 @@ type TaskListItem struct {
 	MemberId     uint64 `json:"memberId" dc:"成员编号"`
 	Title        string `json:"title" dc:"任务名称"`
 	Icon         string `json:"icon" dc:"任务图标"`
+	TagId        uint64 `json:"tagId" dc:"任务标签编号，0表示无标签"`
+	TagName      string `json:"tagName" dc:"标签名称，无标签时为空串"`
+	TagColor     string `json:"tagColor" dc:"标签颜色，无标签时为空串"`
+	TagIcon      string `json:"tagIcon" dc:"标签图标，无标签时为空串"`
 	DueDate      string `json:"dueDate" dc:"任务日期"`
 	Status       string `json:"status" dc:"状态"`
 	RewardStars  int    `json:"rewardStars" dc:"奖励星星数"`

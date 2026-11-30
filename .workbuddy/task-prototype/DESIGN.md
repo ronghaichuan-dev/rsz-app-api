@@ -101,6 +101,13 @@ task 是全新独立应用「任务积分」的专属微服务，与 admin、kid
 - logic 中 minus 时取负值，并用 `changeStarBalanceWithFloor(minBalance=0)` 防超扣。
 - 枚举文档新增 adjustDirection 分组；swagger 中 StarAdjustReq.direction 自动生成 enum=['plus','minus']。
 - 压测工具中两处 adjust 调用同步加 direction:plus。
+
+## 标签接口
+
+- 新增 4 个接口（按 circleId 隔离，要求当前用户是圈子成员）：GET /v1/tags?circleId=、POST /v1/tags、PUT /v1/tags/{id}、DELETE /v1/tags/{id}。
+- 操作 task_tag 表；删除为软删除（status=0 + deleted_at），且若仍有任务引用 tag_id 则拒绝删除（tag is in use）。
+- 任务列表 GET /v1/tasks 增加 tagId/tagName/tagColor/tagIcon，通过 LEFT JOIN task_tag 一次查出，避免 N+1。
+- 新增 3 条错误文案多语言（tag name is required / tag not found / tag is in use），10 语言各 113 key。
 - 验证：`go build ./...` 与 `go test ./...` 全部通过；端到端实测 游客登录→同设备复用→创建圈子→列表→选择 全链路成功；非成员选择他人圈子被拒绝；无令牌访问被拦截。
 
 ## 原型资料

@@ -164,3 +164,23 @@ func (c *Controller) CompareAnalytics(ctx context.Context, req *v1.AnalyticsComp
 func (c *Controller) GetEnums(ctx context.Context, req *v1.EnumsReq) (*v1.EnumsOutput, error) {
 	return service.Task().GetEnums(ctx, *req)
 }
+
+// ListTags 处理查询圈子标签列表请求。
+func (c *Controller) ListTags(ctx context.Context, req *v1.TagListReq) (*v1.TagListOutput, error) {
+	return service.Task().ListTags(ctx, *req)
+}
+
+// CreateTag 处理创建圈子标签请求。
+func (c *Controller) CreateTag(ctx context.Context, req *v1.TagCreateReq) (*v1.TagCreateOutput, error) {
+	return service.Task().CreateTag(ctx, *req)
+}
+
+// UpdateTag 处理更新圈子标签请求。
+func (c *Controller) UpdateTag(ctx context.Context, req *v1.TagUpdateReq) (*v1.TagUpdateOutput, error) {
+	return service.Task().UpdateTag(ctx, *req)
+}
+
+// DeleteTag 处理删除圈子标签请求。
+func (c *Controller) DeleteTag(ctx context.Context, req *v1.TagDeleteReq) (*v1.TagDeleteOutput, error) {
+	return service.Task().DeleteTag(ctx, *req)
+}
