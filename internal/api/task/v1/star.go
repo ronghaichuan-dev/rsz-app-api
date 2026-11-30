@@ -31,12 +31,19 @@ type StarLedgerItem struct {
 	CreatedAtMs  int64  `json:"createdAtMs" dc:"创建时间Unix毫秒时间戳"`
 }
 
+// StarAdjustDirectionPlus 表示增加星星。
+const StarAdjustDirectionPlus = "plus"
+
+// StarAdjustDirectionMinus 表示扣减星星。
+const StarAdjustDirectionMinus = "minus"
+
 // StarAdjustReq 是手工调整星星请求。
 type StarAdjustReq struct {
-	g.Meta   `path:"/stars/adjust" method:"post" tags:"任务积分星星" summary:"手工调整星星"`
-	MemberId uint64 `json:"memberId" v:"required|min:1" dc:"成员编号"`
-	Amount   int    `json:"amount" v:"required|between:-10000,10000" dc:"调整数量，正负表示增减"`
-	Reason   string `json:"reason" v:"required|length:1,128" dc:"调整原因"`
+	g.Meta    `path:"/stars/adjust" method:"post" tags:"任务积分星星" summary:"手工调整星星"`
+	MemberId  uint64 `json:"memberId" v:"required|min:1" dc:"成员编号"`
+	Direction string `json:"direction" v:"required|in:plus,minus" dc:"调整方向：plus增加、minus扣减"`
+	Amount    int    `json:"amount" v:"required|min:1|max:10000" dc:"调整数量，只传正数，增减由direction决定"`
+	Reason    string `json:"reason" v:"required|length:1,128" dc:"调整原因"`
 }
 
 // StarAdjustOutput 是手工调整星星业务输出。

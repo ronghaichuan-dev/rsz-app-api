@@ -258,7 +258,7 @@ func scenarioConcurrentRedeem(n int) {
 		return
 	}
 	// 给成员 100 星
-	post("/v1/stars/adjust", token, map[string]any{"memberId": mid, "amount": 100, "reason": "压测充值"})
+	post("/v1/stars/adjust", token, map[string]any{"memberId": mid, "direction": "plus", "amount": 100, "reason": "压测充值"})
 	// 创建奖励 20 星，可重复
 	rresp, _, _ := post("/v1/rewards", token, map[string]any{
 		"circleId": cid, "name": "压测奖励", "costStars": 20,
@@ -327,7 +327,7 @@ func scenarioMixedUsers(n int) {
 			}
 			// 加星
 			r, lat, err := post("/v1/stars/adjust", token, map[string]any{
-				"memberId": mid, "amount": 10, "reason": "混合负载",
+				"memberId": mid, "direction": "plus", "amount": 10, "reason": "混合负载",
 			})
 			if err != nil {
 				s.record(-1, lat)

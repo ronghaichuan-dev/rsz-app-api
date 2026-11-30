@@ -34,6 +34,15 @@ func (s *sTask) GetEnums(ctx context.Context, in v1.EnumsReq) (*v1.EnumsOutput, 
 			},
 		},
 		{
+			Name:        "adjustDirection",
+			Title:       "星星调整方向",
+			Description: "POST /v1/stars/adjust 的 direction 字段；amount 只传正数，增减由此字段决定",
+			Items: []v1.EnumItem{
+				{Value: v1.StarAdjustDirectionPlus, Meaning: "增加", Description: "amount 为正数，给成员增加星星"},
+				{Value: v1.StarAdjustDirectionMinus, Meaning: "扣减", Description: "amount 为正数，扣减成员星星；余额不足时拒绝"},
+			},
+		},
+		{
 			Name:        "role",
 			Title:       "圈子成员角色",
 			Description: "POST /v1/circles/{circleId}/members 的 role、邀请码的 inviteRole",

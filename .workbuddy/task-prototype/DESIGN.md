@@ -94,6 +94,13 @@ task 是全新独立应用「任务积分」的专属微服务，与 admin、kid
 - 分组：loginType、accountType、role、taskStatus、changeType、exchangeStatus、repeatRule、timeLimit、theme、weekStart、language、analyticsMetric、analyticsRange、zoneId。
 - 枚举值统一引用 consts / v1 包常量构造，避免与业务校验脱节。
 - Swagger 页面顶部加联调提示条，引导前端先看 /v1/enums；各请求字段的 `v:"in:..."` 校验由 GoFrame 自动生成 OpenAPI enum（19 个字段带 enum 数组）。
+
+## 手工调整星星契约变更
+
+- `POST /v1/stars/adjust` 新增必传 `direction` 字段（plus/minus），`amount` 改为只传正数（1~10000），不再用正负号表示增减；旧负数传法不兼容（用户明确要求）。
+- logic 中 minus 时取负值，并用 `changeStarBalanceWithFloor(minBalance=0)` 防超扣。
+- 枚举文档新增 adjustDirection 分组；swagger 中 StarAdjustReq.direction 自动生成 enum=['plus','minus']。
+- 压测工具中两处 adjust 调用同步加 direction:plus。
 - 验证：`go build ./...` 与 `go test ./...` 全部通过；端到端实测 游客登录→同设备复用→创建圈子→列表→选择 全链路成功；非成员选择他人圈子被拒绝；无令牌访问被拦截。
 
 ## 原型资料

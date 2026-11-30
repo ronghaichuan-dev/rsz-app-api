@@ -59,9 +59,14 @@ func (s *sTask) ListStarLedger(ctx context.Context, in v1.StarLedgerListReq) (*v
 
 // AdjustStars 手工调整星星余额，在事务内写流水并更新余额投影。
 func (s *sTask) AdjustStars(ctx context.Context, in v1.StarAdjustReq) (*v1.StarAdjustOutput, error) {
+	// direction 决定增减，amount 始终为正数。minus 时取负值并禁止扣成负数。
+	amount := in.Amount
+	if in.Direction == v1.StarAdjustDirectionMinus {
+		amount = -amount
+	}
 	var out *v1.StarAdjustOutput
 	err := utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
-		balance, err := changeStarBalance(ctx, tx, in.MemberId, in.Amount, consts.TaskLedgerAdjustment, in.Reason, "")
+		balance, err := changeStarBalanceWithFloor(ctx, tx, in.MemberId, amount, consts.TaskLedgerAdjustment, in.Reason, "", 0)
 		if err != nil {
 			return err
 		}
