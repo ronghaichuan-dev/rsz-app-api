@@ -205,6 +205,11 @@ func (c *Controller) LeaveCircle(ctx context.Context, req *v1.CircleLeaveReq) (*
 	return service.Task().LeaveCircle(ctx, *req)
 }
 
+// GetMemberDetail 处理查询成员详情请求。
+func (c *Controller) GetMemberDetail(ctx context.Context, req *v1.MemberDetailReq) (*v1.MemberDetailOutput, error) {
+	return service.Task().GetMemberDetail(ctx, *req)
+}
+
 // UpdateMember 处理更新成员资料请求。
 func (c *Controller) UpdateMember(ctx context.Context, req *v1.MemberUpdateReq) (*v1.MemberUpdateOutput, error) {
 	return service.Task().UpdateMember(ctx, *req)

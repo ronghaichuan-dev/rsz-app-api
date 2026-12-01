@@ -2,6 +2,21 @@ package v1
 
 import "github.com/gogf/gf/v2/frame/g"
 
+// MemberDetailReq 是查询成员详情请求。
+type MemberDetailReq struct {
+	g.Meta   `path:"/circles/{circleId}/members/{memberId}" method:"get" tags:"任务积分成员" summary:"查询成员详情"`
+	CircleId uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
+	MemberId uint64 `json:"memberId" v:"required|min:1" dc:"成员编号"`
+}
+
+// MemberDetailOutput 是成员详情业务输出。
+type MemberDetailOutput struct {
+	DisplayName string `json:"displayName" dc:"成员名称"`
+	AvatarStyle string `json:"avatarStyle" dc:"虚拟形象样式"`
+	StarBalance int    `json:"starBalance" dc:"星星余额，无余额记录时为0"`
+	Gender      string `json:"gender" dc:"性别：male=男、female=女"`
+}
+
 // MemberListOutput 是圈子成员列表业务输出。
 type MemberListOutput struct {
 	List []MemberListItem `json:"list" dc:"成员列表"`
@@ -16,6 +31,7 @@ type MemberListItem struct {
 	AvatarUrl   string `json:"avatarUrl" dc:"头像地址"`
 	AvatarStyle string `json:"avatarStyle" dc:"虚拟形象样式"`
 	BindStatus  int    `json:"bindStatus" dc:"绑定状态"`
+	StarBalance int    `json:"starBalance" dc:"星星余额，无余额记录时为0"`
 }
 
 // MemberCreateReq 是添加成员请求。

@@ -26,27 +26,65 @@ func (s *sTask) ListMembers(ctx context.Context, circleId uint64) (*v1.MemberLis
 		}
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "not a member of this circle")
 	}
-	records, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable).Ctx(ctx).
-		Where("circle_id", circleId).
-		Where("status", 1).
-		Where("deleted_at", 0).
-		OrderAsc("id").All()
+	// 一次 JOIN 取出余额，避免按成员逐个查询（member_id 在余额表上有唯一索引，不会产生重复行）。
+	records, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
+		LeftJoin(consts.TaskStarBalanceTable+" b", "b.member_id = m.id").
+		Fields("m.id AS member_id,m.display_name,m.gender,m.role,m.avatar_url,m.avatar_style,m.bind_status,COALESCE(b.balance,0) AS star_balance").
+		Where("m.circle_id", circleId).
+		Where("m.status", 1).
+		Where("m.deleted_at", 0).
+		OrderAsc("m.id").All()
 	if err != nil {
 		return nil, err
 	}
 	items := make([]v1.MemberListItem, 0, len(records))
 	for _, record := range records {
 		items = append(items, v1.MemberListItem{
-			MemberId:    record["id"].Uint64(),
+			MemberId:    record["member_id"].Uint64(),
 			DisplayName: record["display_name"].String(),
 			Gender:      record["gender"].String(),
 			Role:        record["role"].String(),
 			AvatarUrl:   record["avatar_url"].String(),
 			AvatarStyle: record["avatar_style"].String(),
 			BindStatus:  record["bind_status"].Int(),
+			StarBalance: record["star_balance"].Int(),
 		})
 	}
 	return &v1.MemberListOutput{List: items}, nil
+}
+
+// GetMemberDetail 查询圈子内成员详情，仅圈子有效成员可查看。
+// 目标成员必须属于该圈子且仍有效，否则返回 404。
+func (s *sTask) GetMemberDetail(ctx context.Context, in v1.MemberDetailReq) (*v1.MemberDetailOutput, error) {
+	userId, err := currentUserId(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if ok, err := s.isCircleMember(ctx, in.CircleId, userId); err != nil || !ok {
+		if err != nil {
+			return nil, err
+		}
+		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "not a member of this circle")
+	}
+	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
+		LeftJoin(consts.TaskStarBalanceTable+" b", "b.member_id = m.id").
+		Fields("m.display_name,m.avatar_style,m.gender,COALESCE(b.balance,0) AS star_balance").
+		Where("m.id", in.MemberId).
+		Where("m.circle_id", in.CircleId).
+		Where("m.status", 1).
+		Where("m.deleted_at", 0).One()
+	if err != nil {
+		return nil, err
+	}
+	if record.IsEmpty() {
+		return nil, gerror.NewCode(gcode.CodeNotFound, "member not found in circle")
+	}
+	return &v1.MemberDetailOutput{
+		DisplayName: record["display_name"].String(),
+		AvatarStyle: record["avatar_style"].String(),
+		StarBalance: record["star_balance"].Int(),
+		Gender:      record["gender"].String(),
+	}, nil
 }
 
 // CreateMember 添加圈子成员，仅管理员或所有者可操作。
