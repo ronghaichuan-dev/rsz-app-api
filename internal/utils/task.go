@@ -77,18 +77,6 @@ func GetTaskQuotaConfig(ctx context.Context) TaskQuotaConfig {
 	}
 }
 
-// NormalizeTaskTimezone 校验并规范化 IANA 时区标识，空值返回 UTC。
-func NormalizeTaskTimezone(zoneId string) (string, error) {
-	zoneId = strings.TrimSpace(zoneId)
-	if zoneId == "" {
-		return "UTC", nil
-	}
-	if _, err := time.LoadLocation(zoneId); err != nil {
-		return "", gerror.NewCode(gcode.CodeInvalidParameter, "invalid timezone")
-	}
-	return zoneId, nil
-}
-
 // ValidateClockTime 校验 HH:mm 格式的时间点，空值合法（表示不设截止时间）。
 func ValidateClockTime(value string) error {
 	value = strings.TrimSpace(value)

@@ -24,7 +24,6 @@ type CircleColumns struct {
 	Id          string // 圈子编号
 	OwnerUserId string // 创建者账号编号
 	Name        string // 圈子名称
-	Timezone    string // 圈子时区IANA标识，如Asia/Shanghai
 	AvatarUrl   string // 圈子头像地址
 	Description string // 圈子描述
 	Status      string // 状态：1正常/0解散
@@ -38,7 +37,6 @@ var circleColumns = CircleColumns{
 	Id:          "id",
 	OwnerUserId: "owner_user_id",
 	Name:        "name",
-	Timezone:    "timezone",
 	AvatarUrl:   "avatar_url",
 	Description: "description",
 	Status:      "status",

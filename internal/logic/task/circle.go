@@ -19,10 +19,6 @@ func (s *sTask) CreateCircle(ctx context.Context, in v1.CircleCreateReq) (*v1.Ci
 	if err != nil {
 		return nil, err
 	}
-	timezone, err := utils.NormalizeTaskTimezone(in.Timezone)
-	if err != nil {
-		return nil, err
-	}
 	// 免费版配额校验（配置开关默认关闭）。
 	if quota := utils.GetTaskQuotaConfig(ctx); quota.Enabled {
 		count, err := utils.TaskDB(ctx).Model(consts.TaskCircleTable).Ctx(ctx).
@@ -39,7 +35,6 @@ func (s *sTask) CreateCircle(ctx context.Context, in v1.CircleCreateReq) (*v1.Ci
 		circleId, err := tx.Model(consts.TaskCircleTable).Ctx(ctx).Data(map[string]any{
 			"owner_user_id": userId,
 			"name":          in.Name,
-			"timezone":      timezone,
 			"status":        1,
 		}).InsertAndGetId()
 		if err != nil {
@@ -66,7 +61,7 @@ func (s *sTask) ListCircles(ctx context.Context, roleFilter string) (*v1.CircleL
 	}
 	model := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
 		LeftJoin(consts.TaskCircleTable+" c", "c.id = m.circle_id").
-		Fields("c.id AS circle_id,c.name,c.timezone,m.role").
+		Fields("c.id AS circle_id,c.name,m.role").
 		Where("m.user_id", userId).
 		Where("m.status", 1).
 		Where("c.status", 1).
@@ -90,7 +85,6 @@ func (s *sTask) ListCircles(ctx context.Context, roleFilter string) (*v1.CircleL
 		item := v1.CircleListItem{
 			CircleId: record["circle_id"].Uint64(),
 			Name:     record["name"].String(),
-			Timezone: record["timezone"].String(),
 			Role:     record["role"].String(),
 		}
 		out.List = append(out.List, item)
@@ -135,7 +129,7 @@ func (s *sTask) GetCircleSelection(ctx context.Context, _ v1.CircleSelectionReq)
 	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleSelectionTable+" s").Ctx(ctx).
 		LeftJoin(consts.TaskCircleTable+" c", "c.id = s.circle_id").
 		LeftJoin(consts.TaskCircleMemberTable+" m", "m.circle_id = s.circle_id AND m.user_id = s.user_id").
-		Fields("s.circle_id,c.name,c.timezone,m.role,m.id AS member_id").
+		Fields("s.circle_id,c.name,m.role,m.id AS member_id").
 		Where("s.user_id", userId).
 		Where("c.status", 1).
 		Where("c.deleted_at", 0).
@@ -149,7 +143,6 @@ func (s *sTask) GetCircleSelection(ctx context.Context, _ v1.CircleSelectionReq)
 	return &v1.CircleSelectionOutput{
 		CircleId: record["circle_id"].Uint64(),
 		Name:     record["name"].String(),
-		Timezone: record["timezone"].String(),
 		Role:     record["role"].String(),
 		MemberId: record["member_id"].Uint64(),
 	}, nil

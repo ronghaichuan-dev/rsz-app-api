@@ -4,9 +4,8 @@ import "github.com/gogf/gf/v2/frame/g"
 
 // CircleCreateReq 是创建圈子请求。
 type CircleCreateReq struct {
-	g.Meta   `path:"/circles" method:"post" tags:"任务积分圈子" summary:"创建圈子"`
-	Name     string `json:"name" v:"required|length:1,64" dc:"圈子名称"`
-	Timezone string `json:"timezone" v:"length:0,64" dc:"圈子时区IANA标识，如Asia/Shanghai，缺省UTC"`
+	g.Meta `path:"/circles" method:"post" tags:"任务积分圈子" summary:"创建圈子"`
+	Name   string `json:"name" v:"required|length:1,64" dc:"圈子名称"`
 }
 
 // CircleCreateOutput 是创建圈子业务输出。
@@ -25,7 +24,6 @@ type CircleListOutput struct {
 type CircleListItem struct {
 	CircleId uint64 `json:"circleId" dc:"圈子编号"`
 	Name     string `json:"name" dc:"圈子名称"`
-	Timezone string `json:"timezone" dc:"圈子时区IANA标识"`
 	Role     string `json:"role" dc:"当前用户角色"`
 }
 
@@ -50,7 +48,6 @@ type CircleSelectionReq struct {
 type CircleSelectionOutput struct {
 	CircleId uint64 `json:"circleId" dc:"圈子编号，0表示未选择或已失效"`
 	Name     string `json:"name" dc:"圈子名称"`
-	Timezone string `json:"timezone" dc:"圈子时区IANA标识"`
 	Role     string `json:"role" dc:"当前用户在该圈子的角色"`
 	MemberId uint64 `json:"memberId" dc:"当前用户在该圈子的成员编号"`
 }

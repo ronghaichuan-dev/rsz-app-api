@@ -2,8 +2,6 @@ package task
 
 import (
 	"context"
-	"strings"
-	"time"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/os/glog"
@@ -39,36 +37,6 @@ func (s *sTask) ApplyTaskPenalties(ctx context.Context) error {
 		}
 	}
 	return nil
-}
-
-// resolvePenaltyDeadline 把任务所属日期 + 截止时间点（按圈子时区）转成 UTC 绝对时间。
-func resolvePenaltyDeadline(dueDate, clock, timezone string) (time.Time, error) {
-	loc, err := time.LoadLocation(strings.TrimSpace(timezone))
-	if err != nil {
-		return time.Time{}, err
-	}
-	day, err := time.ParseInLocation(consts.DateLayout, dueDate, loc)
-	if err != nil {
-		return time.Time{}, err
-	}
-	parts := strings.Split(strings.TrimSpace(clock), ":")
-	hour, minute := 0, 0
-	if len(parts) == 2 {
-		hour, minute = atoiSafe(parts[0]), atoiSafe(parts[1])
-	}
-	return time.Date(day.Year(), day.Month(), day.Day(), hour, minute, 0, 0, loc).UTC(), nil
-}
-
-// atoiSafe 简单解析两位数字，失败返回 0（调用前已校验格式）。
-func atoiSafe(text string) int {
-	value := 0
-	for _, r := range strings.TrimSpace(text) {
-		if r < '0' || r > '9' {
-			return 0
-		}
-		value = value*10 + int(r-'0')
-	}
-	return value
 }
 
 // applyPenaltyOnce 用 CAS 标记惩罚已扣，并在同一事务里扣星写流水。

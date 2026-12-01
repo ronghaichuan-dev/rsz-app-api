@@ -25,10 +25,6 @@ func (s *sTask) UpdateCircle(ctx context.Context, in v1.CircleUpdateReq) (*v1.Ci
 	if role != consts.TaskRoleOwner {
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle owner role required")
 	}
-	timezone, err := utils.NormalizeTaskTimezone(in.Timezone)
-	if err != nil {
-		return nil, err
-	}
 	circle, err := utils.TaskDB(ctx).Model(consts.TaskCircleTable).Ctx(ctx).
 		Where("id", in.CircleId).Where("status", 1).Where("deleted_at", 0).One()
 	if err != nil {
@@ -37,17 +33,12 @@ func (s *sTask) UpdateCircle(ctx context.Context, in v1.CircleUpdateReq) (*v1.Ci
 	if circle.IsEmpty() {
 		return nil, gerror.NewCode(gcode.CodeNotFound, "circle not found")
 	}
-	// 未传时区时保留原值，避免编辑资料时把时区重置为 UTC。
-	if in.Timezone == "" {
-		timezone = circle["timezone"].String()
-	}
 	if _, err = utils.TaskDB(ctx).Model(consts.TaskCircleTable).Ctx(ctx).
 		Where("id", in.CircleId).
 		Data(map[string]any{
 			"name":        in.Name,
 			"avatar_url":  in.AvatarUrl,
 			"description": in.Description,
-			"timezone":    timezone,
 		}).Update(); err != nil {
 		return nil, err
 	}

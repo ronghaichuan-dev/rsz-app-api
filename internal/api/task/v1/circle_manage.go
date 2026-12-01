@@ -9,7 +9,6 @@ type CircleUpdateReq struct {
 	Name        string `json:"name" v:"required|length:1,64" dc:"圈子名称"`
 	AvatarUrl   string `json:"avatarUrl" v:"length:0,512" dc:"圈子头像地址"`
 	Description string `json:"description" v:"length:0,256" dc:"圈子描述"`
-	Timezone    string `json:"timezone" v:"length:0,64" dc:"圈子时区IANA标识，缺省UTC"`
 }
 
 // CircleUpdateOutput 是更新圈子资料业务输出。

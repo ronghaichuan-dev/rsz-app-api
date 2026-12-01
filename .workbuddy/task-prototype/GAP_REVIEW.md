@@ -25,7 +25,7 @@
 | # | 字段 | 原型依据 | 现状 | 说明 |
 |---|---|---|---|---|
 | B1 | `penaltyStars` 星星惩罚 | `059_新增惩罚`："在当天规定的时间内未完成，将获得惩罚星星" | ✅ **已实现**：cron 每分钟扫描超时未完成任务，原子扣惩罚星并写流水 | 已完成 |
-| B2 | `timeLimit` 时间限制 | `078_时间限制`：设置当天某个时间点（如12:00） | ✅ **已实现**：新增 time_limit_time(HH:mm) + 圈子 timezone，按圈子时区判断超时；超时任务禁止完成 | 已完成 |
+| B2 | `timeLimit` 时间限制 | `078_时间限制`：设置当天某个时间点（如12:00） | ✅ **已实现**：time_limit_time(HH:mm) 仅作展示；超时判断用 deadline_at 秒级时间戳；超时任务禁止完成 | 已完成 |
 | B3 | `reminderConfig` 提醒 | `051_自定义提醒`、`052_没有设置时间限制的提醒`：None/当天/提前1天/3天/1周/自定义时间 | 只存库，没有发通知/推送 | 需确认是客户端本地提醒还是服务端推送 |
 | B4 | `repeatConfig` 自定义重复 | `056_自定义重复`：按星期多选（Tue/Wed/Fri） | 存 JSON 字符串，展开 occurrence 时是否解析 weekday 多选？需确认 JSON 结构约定 | 待确认 |
 
@@ -82,6 +82,7 @@
 - **约定**：所有时间点字段以 **Unix 秒级时间戳** 落库；前端从接口拿到时间戳后按手机时区自行转换。日历日期 `due_date/start_date/end_date` 保留 `yyyy-MM-dd` 字符串（业务日期不转时间戳，避免跨日错乱）；`time_limit_time` (HH:mm) 仅作展示回显。
 - **DB**：`000018` 把 51 个 DATETIME(3) 字段全改为 BIGINT 秒（历史数据按 UTC 用 STR_TO_DATE 转换）；`000019` 加 `task_definition.deadline_at`（绝对秒级截止点）。
 - **cron**：惩罚与"即将过期"提醒改用 `deadline_at` 直接比较秒，去掉圈子时区依赖。
+- **时区字段清理（同日）**：前端尚未对接，已彻底移除圈子 `timezone`（入参/出参/DB列/生成代码/10语言i18n及遗留死代码）；迁移 `000020` 删列。统计接口 `zoneId` 保留——按本地日历日/小时分桶仍需要时区上下文。
 - **deleted_at 语义**：统一为 `BIGINT NOT NULL DEFAULT 0`，0=未删除、>0=已删除（软删写入秒）。代码全部统一为 `Where("deleted_at", 0)`（无 IS NULL/WhereNull 残留）；000018 migration 同步修正定义并在顶部加 NULL→0 预处理；kids 库独立保持 DATETIME NULL 不变。
 - **踩坑**：① DATETIME→BIGINT 必须先 MODIFY 再 `UNIX_TIMESTAMP(STR_TO_DATE(LEFT(CAST(col AS CHAR),14),...))`，不能直接写回 DATETIME 列；② 迁移后 DAO 的 `DeletedAt` 从指针变 any，新记录写入 0，`g.deleted_at IS NULL` 的 JOIN 条件会过滤掉所有无标签任务 → 改为应用层批量补标签信息，去掉 tag JOIN；③ `created_at/updated_at` 原由 DB utc_timestamp() 自动填充，改 BIGINT 后必须应用层显式写 `utils.NowUnix()`；④ analytics/reward 的时间范围比较要把 time.Time 改 `.Unix()`。
 - **验证**：全链路接口时间字段均 10 位秒（deadlineAt/createdAt/completedAt/dateAt/expiresAt）；历史数据迁移正确；惩罚 cron 用 deadline_at 正确扣星；DB 残留 DATETIME=0。
@@ -91,7 +92,7 @@
 ## 八、首页当前圈子接口（2026-12-01）
 
 - 原型 096/066 首页需要"当前选中的圈子"，原后端只有 `PUT /circles/{circleId}/selection` 写入，没有读取接口。
-- 新增 `GET /v1/circles/selection`，返回 `{circleId,name,timezone,role,memberId}`；未选择、圈子已解散、用户已非有效成员时返回 `circleId=0`，前端回退到 `/circles` 列表。
+- 新增 `GET /v1/circles/selection`，返回 `{circleId,name,role,memberId}`；未选择、圈子已解散、用户已非有效成员时返回 `circleId=0`，前端回退到 `/circles` 列表。
 - 修复既有缺陷：`CreateCircle` 原本不写 selection，创建圈子后首页拿不到当前圈子；已在创建事务内补 `saveCircleSelectionTx`，与邀请码加入行为一致。
 - 首页其余元素均有现成接口（/circles、/members、/stars/balance、/tasks、/tags、/analytics、/notifications、/settings），无 /home 聚合接口。
 
