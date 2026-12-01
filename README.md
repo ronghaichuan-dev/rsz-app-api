@@ -183,9 +183,10 @@ APP_ENV=test go run ./cmd/kids
 
 服务与目录的对应关系：
 
-- `-a task`（默认）：读取 `manifest/sql/` 中的历史平铺迁移，并合并 `manifest/sql/task/`（若存在）。
-- `-a <其他服务>`：只读取 `manifest/sql/<服务名>/`，目录不存在时直接报错，避免误执行别的服务的脚本。
-- 显式传 `--dir` 时以指定目录为准，可用逗号分隔多个目录。
+- 迁移文件严格按服务放在 `manifest/sql/<服务名>/`；工具只读取 `-a` 对应的目录，不合并根目录或其他目录。
+- `-a task`（默认）：读取 `manifest/sql/task/`，其中已包含 000010–000019 历史迁移的同内容副本。
+- `-a <其他服务>`：读取 `manifest/sql/<服务名>/`，目录不存在时直接报错，避免误执行别的服务的脚本。
+- 显式传 `--dir` 可覆盖为单个迁移目录，但工具始终只读取一个目录。
 
 ```bash
 # 查看各文件状态（只读，不建表）
@@ -215,7 +216,7 @@ go run ./cmd/migrate baseline -e dev
 | --- | --- |
 | `-e, --env` | 环境：dev / test / prod，默认 dev |
 | `-a, --app` | 服务名，同时决定配置 `config/<app>/config.<env>.yaml` 与迁移目录 `manifest/sql/<app>`，默认 task |
-| `-d, --dir` | 显式指定迁移目录（逗号分隔多个），覆盖按服务自动解析的结果 |
+| `-d, --dir` | 显式指定单个迁移目录，覆盖 `manifest/sql/<app>` 默认路径 |
 | `--dsn` | 覆盖数据库连接，例如 `mysql:root:pwd@tcp(127.0.0.1:3306)/db?loc=UTC&parseTime=true` |
 | `--table` | 迁移记录表名，默认 `schema_migrations` |
 | `--to` / `--steps` | 限制本次 up / baseline 覆盖的版本范围 |
@@ -226,4 +227,4 @@ go run ./cmd/migrate baseline -e dev
 - 已执行迁移的文件内容不可修改：工具会校验 SHA256，发现变更即拒绝执行，需新增下一个编号的迁移文件修复。
 - MySQL 的 DDL 会隐式提交，单个迁移文件内的多条语句不具备事务原子性；失败后请先排查现场，再追加新迁移，不要回改旧文件。
 - 不提供 `down`：项目 migration 均为前向变更。
-- `manifest/sql/` 下的历史迁移面向 `rslytics_task` 库；task 新迁移可继续放该目录，也可放 `manifest/sql/task/`。其他服务的迁移请放在 `manifest/sql/<服务名>/`，再通过 `-a <服务名>` 执行。
+- `manifest/sql/` 根目录的 000010–000019 仅为历史归档，迁移工具不再读取；执行和新增迁移都使用 `manifest/sql/<服务名>/`，通过 `-a <服务名>` 指定。

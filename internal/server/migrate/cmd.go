@@ -25,7 +25,7 @@ var Main = gcmd.Command{
 	Arguments: []gcmd.Argument{
 		{Name: "env", Short: "e", Default: serverconfig.DefaultEnv, Brief: "runtime environment: dev, test, prod"},
 		{Name: "app", Short: "a", Default: "task", Brief: "service name: selects config/<app>/config.<env>.yaml and manifest/sql/<app>"},
-		{Name: "dir", Short: "d", Brief: "migration directories (comma separated); default resolved from --app"},
+		{Name: "dir", Short: "d", Brief: "override migration directory; default manifest/sql/<app>"},
 		{Name: "dsn", Short: "c", Brief: "override database link, e.g. mysql:root:pwd@tcp(127.0.0.1:3306)/db?loc=UTC&parseTime=true"},
 		{Name: "table", Short: "t", Default: "schema_migrations", Brief: "table storing applied migration records"},
 		{Name: "to", Short: "o", Brief: "only apply/mark migrations up to this six-digit version"},
@@ -41,8 +41,7 @@ func run(ctx context.Context, parser *gcmd.Parser) error {
 	if !serviceNameRE.MatchString(app) {
 		return fmt.Errorf("服务名不合法：%s，仅允许字母、数字、下划线和连字符", app)
 	}
-	dir := strings.TrimSpace(parser.GetOpt("dir").String())
-	dirs, err := resolveDirs(app, dir)
+	dir, err := resolveDir(app, strings.TrimSpace(parser.GetOpt("dir").String()))
 	if err != nil {
 		return err
 	}
@@ -69,9 +68,9 @@ func run(ctx context.Context, parser *gcmd.Parser) error {
 	if err != nil {
 		return err
 	}
-	runner := migratelib.New(db, dirs...)
+	runner := migratelib.New(db, dir)
 	runner.Table = table
-	fmt.Printf("服务 %s，迁移目录：%s\n", app, strings.Join(dirs, ", "))
+	fmt.Printf("服务 %s，迁移目录：%s\n", app, dir)
 
 	switch action {
 	case "status":
@@ -89,42 +88,17 @@ func run(ctx context.Context, parser *gcmd.Parser) error {
 
 var serviceNameRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
 
-// resolveDirs 按服务解析迁移目录：
-// 显式 --dir 优先（支持逗号分隔多个目录）；否则使用 manifest/sql/<app>。
-// task 服务额外兼容历史平铺目录 manifest/sql，以便继续执行 000010 起的既有迁移。
-func resolveDirs(app, dir string) ([]string, error) {
+// resolveDir 按服务名唯一确定迁移目录：manifest/sql/<app>。
+// 显式 --dir 可覆盖该目录，但工具始终只读取一个目录，不合并其他路径。
+func resolveDir(app, dir string) (string, error) {
 	if dir != "" {
-		dirs := make([]string, 0)
-		for _, part := range strings.Split(dir, ",") {
-			if trimmed := strings.TrimSpace(part); trimmed != "" {
-				dirs = append(dirs, trimmed)
-			}
-		}
-		if len(dirs) == 0 {
-			return nil, fmt.Errorf("--dir 未指定有效目录")
-		}
-		return dirs, nil
+		return dir, nil
 	}
-
-	legacyDir := filepath.Join("manifest", "sql")
-	serviceDir := filepath.Join(legacyDir, app)
-	if app == "task" {
-		dirs := make([]string, 0, 2)
-		if isDir(legacyDir) {
-			dirs = append(dirs, legacyDir)
-		}
-		if isDir(serviceDir) {
-			dirs = append(dirs, serviceDir)
-		}
-		if len(dirs) == 0 {
-			return nil, fmt.Errorf("迁移目录 %s 不存在，请用 --dir 指定", legacyDir)
-		}
-		return dirs, nil
-	}
+	serviceDir := filepath.Join("manifest", "sql", app)
 	if !isDir(serviceDir) {
-		return nil, fmt.Errorf("服务 %s 的迁移目录 %s 不存在，请用 --dir 指定", app, serviceDir)
+		return "", fmt.Errorf("服务 %s 的迁移目录 %s 不存在，请先创建或用 --dir 指定", app, serviceDir)
 	}
-	return []string{serviceDir}, nil
+	return serviceDir, nil
 }
 
 func isDir(path string) bool {

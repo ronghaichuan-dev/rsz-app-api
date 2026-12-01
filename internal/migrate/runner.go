@@ -78,15 +78,15 @@ type UpOptions struct {
 // Runner 负责读取迁移文件并在目标数据库上执行。
 type Runner struct {
 	DB    gdb.DB
-	Dirs  []string
+	Dir   string
 	Table string
 	Out   io.Writer
 }
 
 // New 创建迁移执行器，默认记录表为 schema_migrations。
-// 可传入多个迁移目录，用于兼容历史平铺目录与服务专属子目录。
-func New(db gdb.DB, dirs ...string) *Runner {
-	return &Runner{DB: db, Dirs: dirs, Table: defaultTable}
+// dir 必须由调用方按服务名解析后传入，工具不自行合并其他目录。
+func New(db gdb.DB, dir string) *Runner {
+	return &Runner{DB: db, Dir: dir, Table: defaultTable}
 }
 
 func (r *Runner) output() io.Writer {
@@ -102,7 +102,7 @@ func (r *Runner) quotedTable() string {
 
 // Status 对比迁移目录与数据库中的执行记录。
 func (r *Runner) Status(ctx context.Context) ([]Status, error) {
-	migrations, err := Load(r.Dirs...)
+	migrations, err := Load(r.Dir)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +192,7 @@ func (r *Runner) Up(ctx context.Context, opts UpOptions) error {
 		return err
 	}
 
-	migrations, err := Load(r.Dirs...)
+	migrations, err := Load(r.Dir)
 	if err != nil {
 		return err
 	}

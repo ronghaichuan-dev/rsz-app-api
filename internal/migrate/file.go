@@ -24,53 +24,47 @@ type Migration struct {
 
 var migrationFileNameRE = regexp.MustCompile(`^(\d{6})_([A-Za-z0-9][A-Za-z0-9_-]*)\.sql$`)
 
-// Load 读取一个或多个目录下的迁移文件，按版本号升序返回。
-// 多目录用于兼容历史平铺目录与服务专属子目录；版本号跨目录重复时报错。
-// 子目录（例如 runbooks）不参与迁移；文件名不符合六位编号规范时直接报错。
-func Load(dirs ...string) ([]Migration, error) {
-	if len(dirs) == 0 {
-		return nil, fmt.Errorf("未指定迁移目录")
+// Load 读取单个目录下的迁移文件，按版本号升序返回。
+// 迁移目录由 -a 服务名唯一确定，工具不会合并其他目录；子目录（例如 runbooks）不参与迁移。
+func Load(dir string) ([]Migration, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("读取迁移目录 %s 失败: %w", dir, err)
 	}
 
-	migrations := make([]Migration, 0)
-	seen := make(map[string]string)
-	for _, dir := range dirs {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			return nil, fmt.Errorf("读取迁移目录 %s 失败: %w", dir, err)
+	migrations := make([]Migration, 0, len(entries))
+	seen := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".sql") {
+			continue
 		}
-		for _, entry := range entries {
-			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".sql") {
-				continue
-			}
-			matches := migrationFileNameRE.FindStringSubmatch(entry.Name())
-			if matches == nil {
-				return nil, fmt.Errorf("迁移文件名 %s 不符合规范，应为 000001_业务说明.sql（六位编号）", entry.Name())
-			}
-			version := matches[1]
-			path := filepath.Join(dir, entry.Name())
-			if previous, ok := seen[version]; ok {
-				return nil, fmt.Errorf("迁移版本号 %s 重复：%s 与 %s", version, previous, path)
-			}
-			seen[version] = path
+		matches := migrationFileNameRE.FindStringSubmatch(entry.Name())
+		if matches == nil {
+			return nil, fmt.Errorf("迁移文件名 %s 不符合规范，应为 000001_业务说明.sql（六位编号）", entry.Name())
+		}
+		version := matches[1]
+		path := filepath.Join(dir, entry.Name())
+		if previous, ok := seen[version]; ok {
+			return nil, fmt.Errorf("迁移版本号 %s 重复：%s 与 %s", version, previous, entry.Name())
+		}
+		seen[version] = entry.Name()
 
-			content, err := os.ReadFile(path)
-			if err != nil {
-				return nil, fmt.Errorf("读取迁移文件 %s 失败: %w", path, err)
-			}
-			statements, err := SplitStatements(string(content))
-			if err != nil {
-				return nil, fmt.Errorf("解析迁移文件 %s 失败: %w", path, err)
-			}
-			sum := sha256.Sum256(content)
-			migrations = append(migrations, Migration{
-				Version:    version,
-				Name:       entry.Name(),
-				Path:       path,
-				Checksum:   hex.EncodeToString(sum[:]),
-				Statements: statements,
-			})
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("读取迁移文件 %s 失败: %w", path, err)
 		}
+		statements, err := SplitStatements(string(content))
+		if err != nil {
+			return nil, fmt.Errorf("解析迁移文件 %s 失败: %w", path, err)
+		}
+		sum := sha256.Sum256(content)
+		migrations = append(migrations, Migration{
+			Version:    version,
+			Name:       entry.Name(),
+			Path:       path,
+			Checksum:   hex.EncodeToString(sum[:]),
+			Statements: statements,
+		})
 	}
 
 	sort.Slice(migrations, func(i, j int) bool {

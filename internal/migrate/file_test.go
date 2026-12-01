@@ -82,38 +82,23 @@ func TestLoadSortsAndChecksNames(t *testing.T) {
 	}
 }
 
-func TestLoadMultipleDirs(t *testing.T) {
-	legacyDir := t.TempDir()
-	serviceDir := t.TempDir()
-	write := func(dir, name string) {
-		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("SELECT 1;"), 0o600); err != nil {
+func TestLoadRejectsDuplicateVersionInDir(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"000001_first.sql":  "SELECT 1;",
+		"000001_second.sql": "SELECT 2;",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write(legacyDir, "000001_legacy.sql")
-	write(serviceDir, "000002_service.sql")
-
-	migrations, err := Load(legacyDir, serviceDir)
-	if err != nil {
-		t.Fatalf("多目录 Load 失败: %v", err)
-	}
-	if len(migrations) != 2 || migrations[0].Version != "000001" || migrations[1].Version != "000002" {
-		t.Fatalf("多目录合并结果不符: %#v", migrations)
-	}
-	if migrations[0].Path != filepath.Join(legacyDir, "000001_legacy.sql") ||
-		migrations[1].Path != filepath.Join(serviceDir, "000002_service.sql") {
-		t.Fatalf("迁移文件路径不符: %#v", migrations)
-	}
-
-	write(serviceDir, "000001_duplicate.sql")
-	if _, err := Load(legacyDir, serviceDir); err == nil || !strings.Contains(err.Error(), "重复") {
-		t.Fatalf("跨目录重复版本号应报错, got %v", err)
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "重复") {
+		t.Fatalf("同目录重复版本号应报错, got %v", err)
 	}
 }
 
 func TestLoadRealMigrations(t *testing.T) {
-	migrations, err := Load(filepath.Join("..", "..", "manifest", "sql"))
+	migrations, err := Load(filepath.Join("..", "..", "manifest", "sql", "task"))
 	if err != nil {
 		t.Fatalf("解析项目迁移目录失败: %v", err)
 	}
