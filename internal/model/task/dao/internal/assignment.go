@@ -24,7 +24,7 @@ type AssignmentColumns struct {
 	Id        string // 分配编号
 	TaskId    string // 任务编号
 	MemberId  string // 成员编号
-	CreatedAt string // 创建时间
+	CreatedAt string // created_at unix秒(UTC)
 }
 
 // assignmentColumns holds the columns for the table task_assignment.

@@ -27,9 +27,9 @@ type TagColumns struct {
 	Icon      string // 标签图标
 	Color     string // 标签颜色
 	Status    string // 状态：1正常/0删除
-	CreatedAt string // 创建时间
-	UpdatedAt string // 更新时间
-	DeletedAt string // 删除时间
+	CreatedAt string // created_at unix秒(UTC)
+	UpdatedAt string // updated_at unix秒(UTC)
+	DeletedAt string // deleted_at unix秒(UTC)，0未删除
 }
 
 // tagColumns holds the columns for the table task_tag.

@@ -22,7 +22,7 @@ type AnalyticsPoint struct {
 	Date   string `json:"date" dc:"日期，格式yyyy-MM-dd"`
 	Hour   int    `json:"hour" dc:"小时，0-23"`
 	Value  int    `json:"value" dc:"统计值"`
-	DateMs int64  `json:"dateMs" dc:"该时间点在用户时区的UTC毫秒时间戳"`
+	DateAt int64  `json:"dateAt" dc:"该时间点Unix秒时间戳"`
 }
 
 // AnalyticsSummaryReq 是任务或星星统计汇总请求。
@@ -32,9 +32,9 @@ type AnalyticsSummaryReq struct {
 	CircleId uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
 	Metric   string `json:"metric" v:"required|in:tasks,stars" dc:"指标：tasks任务完成数、stars星星数量"`
 	Range    string `json:"range" v:"in:weekly,monthly,custom" dc:"范围：weekly、monthly、custom"`
-	From     string `json:"from" dc:"开始日期，格式yyyy-MM-dd"`
-	To       string `json:"to" dc:"结束日期，格式yyyy-MM-dd"`
-	BaseDate string `json:"baseDate" dc:"周/月基准日期，格式yyyy-MM-dd"`
+	From     string `json:"from" v:"date-ymd#date must be yyyy-MM-dd" dc:"开始日期，格式yyyy-MM-dd"`
+	To       string `json:"to" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期，格式yyyy-MM-dd"`
+	BaseDate string `json:"baseDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"周/月基准日期，格式yyyy-MM-dd"`
 	ZoneId   string `json:"zoneId" dc:"用户时区标识，如Asia/Shanghai，缺省UTC"`
 }
 
@@ -48,17 +48,19 @@ type AnalyticsSummaryOutput struct {
 	Total    int              `json:"total" dc:"总数"`
 	Daily    []AnalyticsPoint `json:"daily" dc:"按天统计"`
 	Hourly   []AnalyticsPoint `json:"hourly" dc:"按小时统计"`
+	// PremiumRequired 为 true 时客户端应显示订阅锁定层；后端仍返回完整数据由客户端决定是否展示。
+	PremiumRequired bool `json:"premiumRequired" dc:"详细统计是否需要会员"`
 }
 
 // CompletedTaskDetail 是已完成任务明细项。
 type CompletedTaskDetail struct {
-	TaskId        uint64 `json:"taskId" dc:"任务编号"`
-	MemberId      uint64 `json:"memberId" dc:"成员编号"`
-	Title         string `json:"title" dc:"任务名称"`
-	Icon          string `json:"icon" dc:"任务图标"`
-	Star          int    `json:"star" dc:"获得星星数"`
-	PhotoUrl      string `json:"photoUrl" dc:"照片凭证地址"`
-	CompletedAtMs int64  `json:"completedAtMs" dc:"完成时间Unix毫秒时间戳"`
+	TaskId      uint64 `json:"taskId" dc:"任务编号"`
+	MemberId    uint64 `json:"memberId" dc:"成员编号"`
+	Title       string `json:"title" dc:"任务名称"`
+	Icon        string `json:"icon" dc:"任务图标"`
+	Star        int    `json:"star" dc:"获得星星数"`
+	PhotoUrl    string `json:"photoUrl" dc:"照片凭证地址"`
+	CompletedAt int64  `json:"completedAt" dc:"完成时间Unix秒时间戳"`
 }
 
 // CompletedTaskListReq 是已完成任务明细请求。
@@ -66,10 +68,10 @@ type CompletedTaskListReq struct {
 	g.Meta   `path:"/analytics/tasks/completed" method:"get" tags:"任务积分数据" summary:"查询已完成任务明细"`
 	MemberId uint64 `json:"memberId" v:"required|min:1" dc:"成员编号"`
 	CircleId uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
-	From     string `json:"from" dc:"开始日期"`
-	To       string `json:"to" dc:"结束日期"`
+	From     string `json:"from" v:"date-ymd#date must be yyyy-MM-dd" dc:"开始日期"`
+	To       string `json:"to" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期"`
 	Range    string `json:"range" v:"in:weekly,monthly,custom" dc:"范围"`
-	BaseDate string `json:"baseDate" dc:"周/月基准日期"`
+	BaseDate string `json:"baseDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"周/月基准日期"`
 	ZoneId   string `json:"zoneId" dc:"用户时区标识，如Asia/Shanghai，缺省UTC"`
 	Limit    int    `json:"limit" v:"min:0|max:200" dc:"每页条数"`
 }
@@ -90,9 +92,9 @@ type AnalyticsCompareReq struct {
 	CompareMemberId uint64 `json:"compareMemberId" v:"required|min:1" dc:"对比成员编号"`
 	Metric          string `json:"metric" v:"required|in:tasks,stars" dc:"指标"`
 	Range           string `json:"range" v:"in:weekly,monthly,custom" dc:"范围"`
-	From            string `json:"from" dc:"开始日期"`
-	To              string `json:"to" dc:"结束日期"`
-	BaseDate        string `json:"baseDate" dc:"周/月基准日期"`
+	From            string `json:"from" v:"date-ymd#date must be yyyy-MM-dd" dc:"开始日期"`
+	To              string `json:"to" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期"`
+	BaseDate        string `json:"baseDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"周/月基准日期"`
 	ZoneId          string `json:"zoneId" dc:"用户时区标识，如Asia/Shanghai，缺省UTC"`
 }
 

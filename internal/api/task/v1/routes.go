@@ -5,6 +5,7 @@ import "github.com/gogf/gf/v2/frame/g"
 // CircleListReq 是圈子列表请求。
 type CircleListReq struct {
 	g.Meta `path:"/circles" method:"get" tags:"任务积分圈子" summary:"查询圈子列表"`
+	Role   string `json:"role" v:"in:,owner,administrator,member,managed" dc:"角色筛选：owner所有者、administrator管理员、member普通成员、managed我管理的(owner+administrator)，不传返回全部"`
 }
 
 // MemberListReq 是成员列表请求。
@@ -23,6 +24,13 @@ type InvitationPreviewReq struct {
 type InvitationJoinReq struct {
 	g.Meta     `path:"/invitations/{inviteCode}/join" method:"post" tags:"任务积分成员" summary:"使用邀请码加入"`
 	InviteCode string `json:"inviteCode" v:"required|length:6,16" dc:"邀请码"`
+}
+
+// InvitationJoinOutput 是使用邀请码加入的业务输出。
+type InvitationJoinOutput struct {
+	CircleId uint64 `json:"circleId" dc:"加入的圈子编号"`
+	MemberId uint64 `json:"memberId" dc:"当前用户在该圈子的成员编号"`
+	Role     string `json:"role" dc:"加入后的角色：administrator或member"`
 }
 
 // StarBalanceReq 是星星余额请求。

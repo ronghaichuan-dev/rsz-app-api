@@ -19,8 +19,10 @@ type NotificationItem struct {
 	Title       string `json:"title" dc:"通知标题"`
 	Content     string `json:"content" dc:"通知内容"`
 	NotifyType  string `json:"notifyType" dc:"通知类型"`
+	CircleId    uint64 `json:"circleId" dc:"关联圈子编号"`
+	ReferenceId string `json:"referenceId" dc:"关联业务编号，用于点击跳转"`
 	ReadStatus  int    `json:"readStatus" dc:"是否已读"`
-	CreatedAtMs int64  `json:"createdAtMs" dc:"创建时间Unix毫秒时间戳"`
+	CreatedAt   int64  `json:"createdAt" dc:"创建时间Unix秒时间戳"`
 }
 
 // NotificationReadReq 是标记通知已读请求。

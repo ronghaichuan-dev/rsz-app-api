@@ -140,6 +140,7 @@ func (s *sTask) loginOAuth(ctx context.Context, provider, deviceId, identityToke
 }
 
 // loginInvite 使用邀请码创建或复用游客账号并加入对应圈子。
+// 校验逻辑与已登录 join 路径共用 resolveInvitationJoin，保持同一套最严标准。
 func (s *sTask) loginInvite(ctx context.Context, deviceId, inviteCode string) (*v1.LoginOutput, error) {
 	inviteCode = strings.TrimSpace(inviteCode)
 	if inviteCode == "" {
@@ -147,17 +148,6 @@ func (s *sTask) loginInvite(ctx context.Context, deviceId, inviteCode string) (*
 	}
 	var out *v1.LoginOutput
 	err := utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
-		invite, err := tx.Model(consts.TaskInvitationTable).Ctx(ctx).
-			Where("invite_code", inviteCode).
-			Where("status", 1).
-			WhereGT("expires_at", utils.NowUTC()).
-			One()
-		if err != nil {
-			return err
-		}
-		if invite.IsEmpty() {
-			return gerror.NewCode(gcode.CodeInvalidParameter, "invite code is invalid or expired")
-		}
 		account, err := s.findGuestByDevice(ctx, tx, deviceId)
 		if err != nil {
 			return err
@@ -174,26 +164,7 @@ func (s *sTask) loginInvite(ctx context.Context, deviceId, inviteCode string) (*
 			}
 		}
 		userId := account["id"].Uint64()
-		circleId := invite["circle_id"].Uint64()
-		memberId := invite["bind_member_id"].Uint64()
-		if memberId == 0 {
-			memberId, err = s.createCircleMember(ctx, tx, circleId, userId, invite["invite_role"].String(), account["display_name"].String(), "", "")
-			if err != nil {
-				return err
-			}
-		} else if _, err = tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
-			Where("id", memberId).
-			Data(map[string]any{"user_id": userId, "bind_status": 1}).Update(); err != nil {
-			return err
-		}
-		if _, err = tx.Model(consts.TaskInvitationTable).Ctx(ctx).Where("id", invite["id"]).Data(map[string]any{
-			"status":  0,
-			"used_by": userId,
-			"used_at": utils.NowUTC(),
-		}).Update(); err != nil {
-			return err
-		}
-		if err = saveCircleSelectionTx(ctx, tx, userId, circleId); err != nil {
+		if _, err = s.resolveInvitationJoin(ctx, tx, inviteCode, userId, account["display_name"].String()); err != nil {
 			return err
 		}
 		out, err = s.issueSession(ctx, tx, account)
@@ -207,7 +178,7 @@ func (s *sTask) findGuestByDevice(ctx context.Context, tx gdb.TX, deviceId strin
 	return tx.Model(consts.TaskAccountTable).Ctx(ctx).
 		Where("device_id", deviceId).
 		WhereIn("account_type", []string{consts.TaskAccountGuest, consts.TaskAccountInvite}).
-		WhereNull("deleted_at").
+		Where("deleted_at", 0).
 		OrderAsc("id").One()
 }
 
@@ -258,8 +229,8 @@ func (s *sTask) issueSession(ctx context.Context, tx gdb.TX, account gdb.Record)
 		"user_id":    userId,
 		"token_hash": utils.Sha256Hex(token),
 		"device_id":  account["device_id"].String(),
-		"issued_at":  utils.NowUTC(),
-		"expires_at": expiresAt,
+		"issued_at":  utils.NowUnix(),
+		"expires_at": expiresAt.Unix(),
 	}).Insert(); err != nil {
 		return nil, err
 	}

@@ -25,15 +25,16 @@ type RewardDefinitionColumns struct {
 	CircleId      string // 圈子编号
 	CreatorUserId string // 创建人账号编号
 	Name          string // 奖励名称
+	Description   string // 奖励描述
 	Icon          string // 奖励图标
 	PhotoAssetId  string // 奖励照片资源编号
 	CostStars     string // 兑换所需星星数
 	RepeatRule    string // 重复兑换规则：none/day/week/month
 	CooldownDays  string // 兑换冷却天数
 	Status        string // 状态：1正常/0删除
-	CreatedAt     string // 创建时间
-	UpdatedAt     string // 更新时间
-	DeletedAt     string // 删除时间
+	CreatedAt     string // created_at unix秒(UTC)
+	UpdatedAt     string // updated_at unix秒(UTC)
+	DeletedAt     string // deleted_at unix秒(UTC)，0未删除
 }
 
 // rewardDefinitionColumns holds the columns for the table task_reward_definition.
@@ -42,6 +43,7 @@ var rewardDefinitionColumns = RewardDefinitionColumns{
 	CircleId:      "circle_id",
 	CreatorUserId: "creator_user_id",
 	Name:          "name",
+	Description:   "description",
 	Icon:          "icon",
 	PhotoAssetId:  "photo_asset_id",
 	CostStars:     "cost_stars",

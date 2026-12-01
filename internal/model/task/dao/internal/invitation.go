@@ -27,12 +27,12 @@ type InvitationColumns struct {
 	InviteCode    string // 邀请码
 	InviteRole    string // 邀请角色：administrator管理员/member成员
 	BindMemberId  string // 绑定的成员编号，0表示不限定
-	ExpiresAt     string // 过期时间
+	ExpiresAt     string // expires_at unix秒(UTC)
 	UsedBy        string // 使用人账号编号
-	UsedAt        string // 使用时间
+	UsedAt        string // used_at unix秒(UTC)
 	Status        string // 状态：1有效/0已使用或失效
-	CreatedAt     string // 创建时间
-	UpdatedAt     string // 更新时间
+	CreatedAt     string // created_at unix秒(UTC)
+	UpdatedAt     string // updated_at unix秒(UTC)
 }
 
 // invitationColumns holds the columns for the table task_invitation.

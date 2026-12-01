@@ -108,6 +108,13 @@ task 是全新独立应用「任务积分」的专属微服务，与 admin、kid
 - 操作 task_tag 表；删除为软删除（status=0 + deleted_at），且若仍有任务引用 tag_id 则拒绝删除（tag is in use）。
 - 任务列表 GET /v1/tasks 增加 tagId/tagName/tagColor/tagIcon，通过 LEFT JOIN task_tag 一次查出，避免 N+1。
 - 新增 3 条错误文案多语言（tag name is required / tag not found / tag is in use），10 语言各 113 key。
+
+## 圈子列表筛选与分组
+
+- GET /v1/circles 新增可选 role 查询参数（owner/administrator/member/managed，managed=owner+administrator）。
+- 输出新增 managed（我管理的）与 joined（我加入的普通成员）分组；保留 list 字段兼容旧前端。
+- 枚举文档新增 circleListRole 分组。
+- **发现的既有缺口**：InvitationJoinReq（POST /v1/invitations/{inviteCode}/join）DTO 已定义，但 controller 与 logic 都没有实现，路由未注册（api.json 中无此路径），实际调用返回 404。用户加入别人圈子的链路不通，待补。
 - 验证：`go build ./...` 与 `go test ./...` 全部通过；端到端实测 游客登录→同设备复用→创建圈子→列表→选择 全链路成功；非成员选择他人圈子被拒绝；无令牌访问被拦截。
 
 ## 原型资料

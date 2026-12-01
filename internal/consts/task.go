@@ -44,6 +44,15 @@ const (
 	TaskUserSettingTable = "task_user_setting"
 	// TaskRequestDedupTable 是 task 请求去重表名。
 	TaskRequestDedupTable = "task_request_deduplication"
+	// TaskUploadFileTable 是 task 上传文件登记表名。
+	TaskUploadFileTable = "task_upload_file"
+
+	// TaskUploadUsageAvatar 表示头像用途。
+	TaskUploadUsageAvatar = "avatar"
+	// TaskUploadUsageTaskPhoto 表示任务照片凭证用途。
+	TaskUploadUsageTaskPhoto = "task_photo"
+	// TaskUploadUsageReward 表示奖励照片用途。
+	TaskUploadUsageReward = "reward"
 )
 
 // task 业务枚举常量。
@@ -64,6 +73,11 @@ const (
 	// TaskRoleMember 表示圈子成员。
 	TaskRoleMember = "member"
 
+	// TaskGenderMale 表示男性虚拟形象。
+	TaskGenderMale = "male"
+	// TaskGenderFemale 表示女性虚拟形象。
+	TaskGenderFemale = "female"
+
 	// TaskOccurrencePending 表示任务待完成。
 	TaskOccurrencePending = "pending"
 	// TaskOccurrenceCompleted 表示任务已完成。
@@ -79,6 +93,28 @@ const (
 	TaskLedgerRewardExchange = "reward_exchange"
 	// TaskLedgerAdjustment 表示手工调整流水。
 	TaskLedgerAdjustment = "adjustment"
+	// TaskLedgerTaskPenalty 表示限时任务超时惩罚流水。
+	TaskLedgerTaskPenalty = "task_penalty"
+	// TaskLedgerTaskReset 表示管理员重置任务时退还星星的冲正流水。
+	TaskLedgerTaskReset = "task_reset"
+
+	// 通知类型：管理员收到。
+	// TaskNotifyTaskCompleted 表示成员完成任务通知管理员。
+	TaskNotifyTaskCompleted = "task_completed"
+	// TaskNotifyTaskDueSoon 表示成员任务即将过期通知管理员。
+	TaskNotifyTaskDueSoon = "task_due_soon"
+	// TaskNotifyRewardExchanged 表示成员兑换奖励通知管理员。
+	TaskNotifyRewardExchanged = "reward_exchange"
+	// TaskNotifyTaskReset 表示成员重置任务通知管理员。
+	TaskNotifyTaskReset = "task_reset"
+
+	// 通知类型：成员收到。
+	// TaskNotifyTaskAdded 表示管理员添加任务通知成员。
+	TaskNotifyTaskAdded = "task_added"
+	// TaskNotifyRewardAdded 表示管理员添加奖励通知成员。
+	TaskNotifyRewardAdded = "reward_added"
+	// TaskNotifyTaskResetByManager 表示管理员重置任务通知成员。
+	TaskNotifyTaskResetByManager = "task_reset_by_manager"
 
 	// TaskExchangePending 表示兑换待兑现。
 	TaskExchangePending = "pending"
@@ -102,6 +138,8 @@ const (
 
 	// TaskTimeLimitAllDayMode 表示全天可完成。
 	TaskTimeLimitAllDayMode = "all_day"
+	// TaskTimeLimitCustomMode 表示自定义截止时间点。
+	TaskTimeLimitCustomMode = "custom"
 	// TaskThemeLight 表示浅色主题。
 	TaskThemeLight = "light"
 	// TaskThemeDark 表示深色主题。

@@ -28,7 +28,7 @@ type StarLedgerColumns struct {
 	BalanceAfter string // 变动后余额
 	Title        string // 流水标题
 	ReferenceId  string // 关联业务编号
-	CreatedAt    string // 创建时间
+	CreatedAt    string // created_at unix秒(UTC)
 }
 
 // starLedgerColumns holds the columns for the table task_star_ledger.

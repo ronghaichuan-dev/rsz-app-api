@@ -66,20 +66,26 @@ func TestResolveAnalyticsRangeRespectsZone(t *testing.T) {
 	}
 }
 
-// TestParseDBTimeMs 验证数据库 UTC 时间解析为正确的 Unix 毫秒。
-func TestParseDBTimeMs(t *testing.T) {
-	utcTime := time.Date(2026, 11, 30, 3, 49, 26, 993000000, time.UTC)
-	ms := utils.ParseDBTimeMs(utcTime)
-	if ms != utcTime.UnixMilli() {
-		t.Fatalf("time.Time ms got %d, want %d", ms, utcTime.UnixMilli())
+// TestParseDBTimeSec 验证数据库秒级时间戳解析。
+func TestParseDBTimeSec(t *testing.T) {
+	utcTime := time.Date(2026, 11, 30, 3, 49, 26, 0, time.UTC)
+	if got := utils.ParseDBTimeSec(utcTime); got != utcTime.Unix() {
+		t.Fatalf("time.Time sec got %d, want %d", got, utcTime.Unix())
 	}
-	// 字符串按 UTC 解析（数据库 DATETIME 以 UTC 存储）。
-	str := utils.ParseDBTimeMs("2026-11-30 03:49:26.993")
-	if str != ms {
-		t.Fatalf("string ms got %d, want %d", str, ms)
+	// DB 已存秒级整数。
+	if got := utils.ParseDBTimeSec(utcTime.Unix()); got != utcTime.Unix() {
+		t.Fatalf("int64 sec got %d, want %d", got, utcTime.Unix())
 	}
-	if utils.ParseDBTimeMs(nil) != 0 {
+	// 历史 DATETIME 字符串按 UTC 解析。
+	if got := utils.ParseDBTimeSec("2026-11-30 03:49:26"); got != utcTime.Unix() {
+		t.Fatalf("string sec got %d, want %d", got, utcTime.Unix())
+	}
+	if utils.ParseDBTimeSec(nil) != 0 {
 		t.Fatal("nil should parse to 0")
+	}
+	// ParseDBTimeMs 基于秒级放大，毫秒位为 0。
+	if got := utils.ParseDBTimeMs(utcTime.Unix()); got != utcTime.Unix()*1000 {
+		t.Fatalf("ms got %d, want %d", got, utcTime.Unix()*1000)
 	}
 }
 
@@ -90,5 +96,26 @@ func TestFormatHour(t *testing.T) {
 	}
 	if got := formatHour(11); got != "11:00" {
 		t.Fatalf("formatHour(11) got %q", got)
+	}
+}
+
+// TestIsUnixSeconds 验证秒级时间戳校验边界。
+func TestIsUnixSeconds(t *testing.T) {
+	cases := []struct {
+		value int64
+		want  bool
+	}{
+		{0, true},              // 0 表示未设置
+		{1796104856, true},     // 10 位秒级
+		{1000000000, true},     // 2001-09-09
+		{9999999999, true},     // 上限
+		{1796104856000, false}, // 13 位毫秒
+		{-1, false},            // 负数
+		{10000000000, false},   // 超出上限
+	}
+	for _, c := range cases {
+		if got := utils.IsUnixSeconds(c.value); got != c.want {
+			t.Fatalf("IsUnixSeconds(%d) got %v, want %v", c.value, got, c.want)
+		}
 	}
 }

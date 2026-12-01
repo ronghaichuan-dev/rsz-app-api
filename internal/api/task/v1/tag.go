@@ -9,7 +9,7 @@ type TagItem struct {
 	Name      string `json:"name" dc:"标签名称"`
 	Icon      string `json:"icon" dc:"标签图标"`
 	Color     string `json:"color" dc:"标签颜色"`
-	CreatedAt int64  `json:"createdAtMs" dc:"创建时间Unix毫秒时间戳"`
+	CreatedAt int64  `json:"createdAt" dc:"创建时间Unix秒时间戳"`
 }
 
 // TagListReq 是查询标签列表请求。

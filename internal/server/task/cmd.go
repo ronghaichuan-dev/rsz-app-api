@@ -6,11 +6,14 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/os/gcmd"
+	"github.com/gogf/gf/v2/os/gcron"
+	"github.com/gogf/gf/v2/os/glog"
 
 	commoni18n "rslytics-app-api/internal/common/i18n"
 	taskctrl "rslytics-app-api/internal/controller/task"
 	"rslytics-app-api/internal/middleware"
 	serverconfig "rslytics-app-api/internal/server/config"
+	"rslytics-app-api/internal/service"
 )
 
 // swaggerUITemplate 是本地化的 Swagger UI 页面。
@@ -57,6 +60,23 @@ var Main = gcmd.Command{
 		// 本地化 Swagger UI：提供 Redoc 静态脚本并使用自定义模板，避免依赖外部 CDN。
 		s.AddStaticPath("/swagger-assets", "manifest/static")
 		s.SetSwaggerUITemplate(swaggerUITemplate)
+		// 限时任务惩罚定时任务：每分钟扫描超时未完成的任务并扣惩罚星。
+		// AddSingleton 保证单进程只有一个实例；多实例部署由数据库 CAS 保证幂等。
+		if _, err := gcron.AddSingleton(ctx, "0 * * * * *", func(cronCtx context.Context) {
+			if err := service.Task().ApplyTaskPenalties(cronCtx); err != nil {
+				glog.Warningf(cronCtx, "task penalty cron failed: %v", err)
+			}
+		}, "task-penalty"); err != nil {
+			return err
+		}
+		// 任务即将过期提醒：每分钟扫描截止前 1 小时内的待完成任务并通知管理员。
+		if _, err := gcron.AddSingleton(ctx, "0 * * * * *", func(cronCtx context.Context) {
+			if err := service.Task().NotifyDueSoonTasks(cronCtx); err != nil {
+				glog.Warningf(cronCtx, "task due-soon cron failed: %v", err)
+			}
+		}, "task-due-soon"); err != nil {
+			return err
+		}
 		// TaskResponse 放在 TaskJWT 之前，鉴权失败时仍能由它统一输出错误信封。
 		s.Use(middleware.Ctx, middleware.I18n, middleware.TaskResponse, middleware.TaskJWT)
 		s.Group("/", func(group *ghttp.RouterGroup) {

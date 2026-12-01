@@ -27,8 +27,8 @@ type UserSettingColumns struct {
 	Language      string // 语言标识
 	WeekStart     string // 每周起始日：monday周一/sunday周日
 	NotifyEnabled string // 通知开关：1开启/0关闭
-	CreatedAt     string // 创建时间
-	UpdatedAt     string // 更新时间
+	CreatedAt     string // created_at unix秒(UTC)
+	UpdatedAt     string // updated_at unix秒(UTC)
 }
 
 // userSettingColumns holds the columns for the table task_user_setting.

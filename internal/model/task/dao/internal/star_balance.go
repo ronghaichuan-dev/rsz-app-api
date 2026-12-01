@@ -25,8 +25,8 @@ type StarBalanceColumns struct {
 	MemberId  string // 成员编号
 	Balance   string // 当前星星余额
 	Version   string // 乐观锁版本号
-	CreatedAt string // 创建时间
-	UpdatedAt string // 更新时间
+	CreatedAt string // created_at unix秒(UTC)
+	UpdatedAt string // updated_at unix秒(UTC)
 }
 
 // starBalanceColumns holds the columns for the table task_star_balance.

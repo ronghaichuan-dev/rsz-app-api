@@ -26,8 +26,8 @@ type CompletionColumns struct {
 	MemberId     string // 成员编号
 	PhotoAssetId string // 照片凭证资源编号
 	Note         string // 完成说明
-	CompletedAt  string // 完成时间
-	CreatedAt    string // 创建时间
+	CompletedAt  string // completed_at unix秒(UTC)
+	CreatedAt    string // created_at unix秒(UTC)
 }
 
 // completionColumns holds the columns for the table task_completion.

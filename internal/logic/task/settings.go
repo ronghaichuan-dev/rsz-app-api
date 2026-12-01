@@ -34,8 +34,10 @@ func (s *sTask) ListNotifications(ctx context.Context, in v1.NotificationListReq
 			Title:       record["title"].String(),
 			Content:     record["content"].String(),
 			NotifyType:  record["notify_type"].String(),
+			CircleId:    record["circle_id"].Uint64(),
+			ReferenceId: record["reference_id"].String(),
 			ReadStatus:  record["read_status"].Int(),
-			CreatedAtMs: utils.ParseDBTimeMs(record["created_at"]),
+			CreatedAt:   utils.ParseDBTimeSec(record["created_at"]),
 		})
 	}
 	return &v1.NotificationListOutput{List: items}, nil
@@ -131,7 +133,7 @@ func (s *sTask) UpdateUserSetting(ctx context.Context, in v1.UserSettingUpdateRe
 			Where("user_id", userId).Data(data).Update()
 	} else {
 		data["user_id"] = userId
-		data["created_at"] = utils.NowUTC()
+		data["created_at"] = utils.NowUnix()
 		_, err = utils.TaskDB(ctx).Model(consts.TaskUserSettingTable).Ctx(ctx).Data(data).Insert()
 	}
 	if err != nil {

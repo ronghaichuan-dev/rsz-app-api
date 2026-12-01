@@ -51,7 +51,7 @@ func (s *sTask) ListStarLedger(ctx context.Context, in v1.StarLedgerListReq) (*v
 			Amount:       record["amount"].Int(),
 			BalanceAfter: record["balance_after"].Int(),
 			Title:        record["title"].String(),
-			CreatedAtMs:  utils.ParseDBTimeMs(record["created_at"]),
+			CreatedAt:    utils.ParseDBTimeSec(record["created_at"]),
 		})
 	}
 	return &v1.StarLedgerListOutput{List: items}, nil
@@ -83,7 +83,7 @@ func (s *sTask) GetStarRanking(ctx context.Context, circleId uint64) (*v1.StarRa
 		Fields("m.id AS member_id,m.display_name,m.avatar_url,COALESCE(b.balance,0) AS balance").
 		Where("m.circle_id", circleId).
 		Where("m.status", 1).
-		WhereNull("m.deleted_at").All()
+		Where("m.deleted_at", 0).All()
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +161,7 @@ func changeStarBalanceWithFloor(ctx context.Context, tx gdb.TX, memberId uint64,
 		"balance_after": balance,
 		"title":         title,
 		"reference_id":  referenceId,
-		"created_at":    utils.NowUTC(),
+		"created_at":    utils.NowUnix(),
 	}).Insert(); err != nil {
 		return 0, err
 	}

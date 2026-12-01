@@ -36,7 +36,7 @@ func (s *sTask) ListTags(ctx context.Context, in v1.TagListReq) (*v1.TagListOutp
 	records, err := utils.TaskDB(ctx).Model(consts.TaskTagTable).Ctx(ctx).
 		Where("circle_id", in.CircleId).
 		Where("status", 1).
-		WhereNull("deleted_at").
+		Where("deleted_at", 0).
 		OrderAsc("id").All()
 	if err != nil {
 		return nil, err
@@ -88,7 +88,7 @@ func (s *sTask) UpdateTag(ctx context.Context, in v1.TagUpdateReq) (*v1.TagUpdat
 		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "tag name is required")
 	}
 	if _, err = utils.TaskDB(ctx).Model(consts.TaskTagTable).Ctx(ctx).
-		Where("id", in.Id).Where("deleted_at IS NULL").
+		Where("id", in.Id).Where("deleted_at", 0).
 		Data(map[string]any{
 			"name":  name,
 			"icon":  strings.TrimSpace(in.Icon),
@@ -113,7 +113,7 @@ func (s *sTask) DeleteTag(ctx context.Context, in v1.TagDeleteReq) (*v1.TagDelet
 		return nil, err
 	}
 	count, err := utils.TaskDB(ctx).Model(consts.TaskDefinitionTable).Ctx(ctx).
-		Where("tag_id", in.Id).Where("status", 1).WhereNull("deleted_at").Count()
+		Where("tag_id", in.Id).Where("status", 1).Where("deleted_at", 0).Count()
 	if err != nil {
 		return nil, err
 	}
@@ -121,8 +121,8 @@ func (s *sTask) DeleteTag(ctx context.Context, in v1.TagDeleteReq) (*v1.TagDelet
 		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "tag is in use")
 	}
 	if _, err = utils.TaskDB(ctx).Model(consts.TaskTagTable).Ctx(ctx).
-		Where("id", in.Id).Where("deleted_at IS NULL").
-		Data(map[string]any{"status": 0, "deleted_at": utils.NowUTC()}).Update(); err != nil {
+		Where("id", in.Id).Where("deleted_at", 0).
+		Data(map[string]any{"status": 0, "deleted_at": utils.NowUnix()}).Update(); err != nil {
 		return nil, err
 	}
 	return &v1.TagDeleteOutput{Id: in.Id}, nil
@@ -131,7 +131,7 @@ func (s *sTask) DeleteTag(ctx context.Context, in v1.TagDeleteReq) (*v1.TagDelet
 // findActiveTag 查询未删除的标签。
 func (s *sTask) findActiveTag(ctx context.Context, id uint64) (gdb.Record, error) {
 	record, err := utils.TaskDB(ctx).Model(consts.TaskTagTable).Ctx(ctx).
-		Where("id", id).Where("status", 1).WhereNull("deleted_at").One()
+		Where("id", id).Where("status", 1).Where("deleted_at", 0).One()
 	if err != nil {
 		return nil, err
 	}
@@ -149,6 +149,6 @@ func tagItemFromDB(record gdb.Record) v1.TagItem {
 		Name:      record["name"].String(),
 		Icon:      record["icon"].String(),
 		Color:     record["color"].String(),
-		CreatedAt: utils.ParseDBTimeMs(record["created_at"]),
+		CreatedAt: utils.ParseDBTimeSec(record["created_at"]),
 	}
 }

@@ -24,8 +24,8 @@ type CircleSelectionColumns struct {
 	Id        string // 选择编号
 	UserId    string // 账号编号
 	CircleId  string // 圈子编号
-	CreatedAt string // 创建时间
-	UpdatedAt string // 更新时间
+	CreatedAt string // created_at unix秒(UTC)
+	UpdatedAt string // updated_at unix秒(UTC)
 }
 
 // circleSelectionColumns holds the columns for the table task_circle_selection.

@@ -27,10 +27,10 @@ type RewardExchangeColumns struct {
 	CostStars   string // 兑换耗费星星数
 	Status      string // 状态：pending待兑现/redeemed已兑现/cancelled已撤销
 	Note        string // 兑换备注
-	ExchangedAt string // 兑换时间
-	HandledAt   string // 兑现处理时间
-	CreatedAt   string // 创建时间
-	UpdatedAt   string // 更新时间
+	ExchangedAt string // exchanged_at unix秒(UTC)
+	HandledAt   string // handled_at unix秒(UTC)
+	CreatedAt   string // created_at unix秒(UTC)
+	UpdatedAt   string // updated_at unix秒(UTC)
 }
 
 // rewardExchangeColumns holds the columns for the table task_reward_exchange.

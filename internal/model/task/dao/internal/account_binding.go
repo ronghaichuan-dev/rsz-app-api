@@ -26,8 +26,8 @@ type AccountBindingColumns struct {
 	Provider    string // 授权提供方：google/apple
 	ProviderSub string // 授权方唯一用户标识
 	DeviceId    string // 绑定设备编号
-	CreatedAt   string // 创建时间
-	UpdatedAt   string // 更新时间
+	CreatedAt   string // created_at unix秒(UTC)
+	UpdatedAt   string // updated_at unix秒(UTC)
 }
 
 // accountBindingColumns holds the columns for the table task_account_binding.

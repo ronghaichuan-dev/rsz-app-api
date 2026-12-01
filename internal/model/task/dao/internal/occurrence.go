@@ -21,26 +21,30 @@ type OccurrenceDao struct {
 
 // OccurrenceColumns defines and stores column names for the table task_occurrence.
 type OccurrenceColumns struct {
-	Id        string // 任务实例编号
-	TaskId    string // 任务编号
-	MemberId  string // 成员编号
-	DueDate   string // 任务所属日期
-	Status    string // 状态：pending待完成/completed已完成/cancelled已取消
-	Version   string // 乐观锁版本号
-	CreatedAt string // 创建时间
-	UpdatedAt string // 更新时间
+	Id               string // 任务实例编号
+	TaskId           string // 任务编号
+	MemberId         string // 成员编号
+	DueDate          string // 任务所属日期
+	Status           string // 状态：pending待完成/completed已完成/cancelled已取消
+	PenaltyApplied   string // 惩罚是否已扣：0未扣/1已扣
+	PenaltyAppliedAt string // penalty_applied_at unix秒(UTC)
+	Version          string // 乐观锁版本号
+	CreatedAt        string // created_at unix秒(UTC)
+	UpdatedAt        string // updated_at unix秒(UTC)
 }
 
 // occurrenceColumns holds the columns for the table task_occurrence.
 var occurrenceColumns = OccurrenceColumns{
-	Id:        "id",
-	TaskId:    "task_id",
-	MemberId:  "member_id",
-	DueDate:   "due_date",
-	Status:    "status",
-	Version:   "version",
-	CreatedAt: "created_at",
-	UpdatedAt: "updated_at",
+	Id:               "id",
+	TaskId:           "task_id",
+	MemberId:         "member_id",
+	DueDate:          "due_date",
+	Status:           "status",
+	PenaltyApplied:   "penalty_applied",
+	PenaltyAppliedAt: "penalty_applied_at",
+	Version:          "version",
+	CreatedAt:        "created_at",
+	UpdatedAt:        "updated_at",
 }
 
 // NewOccurrenceDao creates and returns a new DAO object for table data access.

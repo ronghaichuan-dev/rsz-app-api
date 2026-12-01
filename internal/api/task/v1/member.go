@@ -11,6 +11,7 @@ type MemberListOutput struct {
 type MemberListItem struct {
 	MemberId    uint64 `json:"memberId" dc:"成员编号"`
 	DisplayName string `json:"displayName" dc:"展示名称"`
+	Gender      string `json:"gender" dc:"性别：male男/female女"`
 	Role        string `json:"role" dc:"角色"`
 	AvatarUrl   string `json:"avatarUrl" dc:"头像地址"`
 	AvatarStyle string `json:"avatarStyle" dc:"虚拟形象样式"`
@@ -22,6 +23,7 @@ type MemberCreateReq struct {
 	g.Meta      `path:"/circles/{circleId}/members" method:"post" tags:"任务积分成员" summary:"添加成员"`
 	CircleId    uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
 	DisplayName string `json:"displayName" v:"required|length:1,64" dc:"成员名称"`
+	Gender      string `json:"gender" v:"in:,male,female" dc:"性别，决定虚拟形象"`
 	Role        string `json:"role" v:"in:administrator,member" dc:"成员角色，默认成员"`
 	AvatarUrl   string `json:"avatarUrl" dc:"头像地址"`
 	AvatarStyle string `json:"avatarStyle" dc:"虚拟形象样式"`
@@ -42,8 +44,8 @@ type InvitationCreateReq struct {
 
 // InvitationCreateOutput 是创建邀请码业务输出。
 type InvitationCreateOutput struct {
-	InviteCode  string `json:"inviteCode" dc:"邀请码"`
-	ExpiresAtMs int64  `json:"expiresAtMs" dc:"过期时间Unix毫秒时间戳"`
+	InviteCode string `json:"inviteCode" dc:"邀请码"`
+	ExpiresAt  int64  `json:"expiresAt" dc:"过期时间Unix秒时间戳"`
 }
 
 // InvitationPreviewOutput 是邀请码预览业务输出。

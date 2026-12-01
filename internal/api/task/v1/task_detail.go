@@ -1,0 +1,33 @@
+package v1
+
+import "github.com/gogf/gf/v2/frame/g"
+
+// TaskDetailReq 是查询任务详情请求。
+type TaskDetailReq struct {
+	g.Meta `path:"/tasks/{taskId}" method:"get" tags:"任务积分任务" summary:"查询任务详情"`
+	TaskId uint64 `json:"taskId" v:"required|min:1" dc:"任务编号"`
+}
+
+// TaskDetailOutput 是任务详情业务输出（任务定义的完整配置）。
+type TaskDetailOutput struct {
+	TaskId         uint64   `json:"taskId" dc:"任务编号"`
+	CircleId       uint64   `json:"circleId" dc:"圈子编号"`
+	Title          string   `json:"title" dc:"任务名称"`
+	Notes          string   `json:"notes" dc:"任务备注"`
+	Icon           string   `json:"icon" dc:"任务图标"`
+	TagId          uint64   `json:"tagId" dc:"标签编号，0表示无标签"`
+	RewardStars    int      `json:"rewardStars" dc:"完成奖励星星数"`
+	PenaltyStars   int      `json:"penaltyStars" dc:"惩罚星星数"`
+	PenaltyEnabled bool     `json:"penaltyEnabled" dc:"惩罚开关"`
+	RepeatRule     string   `json:"repeatRule" dc:"重复规则"`
+	RepeatConfig   string   `json:"repeatConfig" dc:"重复配置JSON"`
+	RepeatEndCount int      `json:"repeatEndCount" dc:"重复按次数结束数量"`
+	TimeLimit      string   `json:"timeLimit" dc:"时间限制类型"`
+	TimeLimitTime  string   `json:"timeLimitTime" dc:"截止时间点HH:mm，仅展示用"`
+	DeadlineAt     int64    `json:"deadlineAt" dc:"任务截止绝对时间Unix秒"`
+	ReminderConfig string   `json:"reminderConfig" dc:"提醒配置JSON"`
+	StartDate      string   `json:"startDate" dc:"开始日期"`
+	EndDate        string   `json:"endDate" dc:"结束日期，空表示不限"`
+	RequirePhoto   bool     `json:"requirePhoto" dc:"是否需要照片凭证"`
+	MemberIds      []uint64 `json:"memberIds" dc:"分配成员编号列表"`
+}

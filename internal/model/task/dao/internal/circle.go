@@ -24,12 +24,13 @@ type CircleColumns struct {
 	Id          string // 圈子编号
 	OwnerUserId string // 创建者账号编号
 	Name        string // 圈子名称
+	Timezone    string // 圈子时区IANA标识，如Asia/Shanghai
 	AvatarUrl   string // 圈子头像地址
 	Description string // 圈子描述
 	Status      string // 状态：1正常/0解散
-	CreatedAt   string // 创建时间
-	UpdatedAt   string // 更新时间
-	DeletedAt   string // 删除时间
+	CreatedAt   string // created_at unix秒(UTC)
+	UpdatedAt   string // updated_at unix秒(UTC)
+	DeletedAt   string // deleted_at unix秒(UTC)，0未删除
 }
 
 // circleColumns holds the columns for the table task_circle.
@@ -37,6 +38,7 @@ var circleColumns = CircleColumns{
 	Id:          "id",
 	OwnerUserId: "owner_user_id",
 	Name:        "name",
+	Timezone:    "timezone",
 	AvatarUrl:   "avatar_url",
 	Description: "description",
 	Status:      "status",

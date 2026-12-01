@@ -26,7 +26,7 @@ type RequestDeduplicationColumns struct {
 	UserId           string // 账号编号
 	Operation        string // 操作标识
 	ResponseSnapshot string // 响应快照，JSON格式
-	CreatedAt        string // 创建时间
+	CreatedAt        string // created_at unix秒(UTC)
 }
 
 // requestDeduplicationColumns holds the columns for the table task_request_deduplication.

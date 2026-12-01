@@ -12,6 +12,10 @@ import (
 
 type (
 	ITask interface {
+		// DeleteAccount 注销当前账号并清空全部资料。
+		// 事务内完成：解散本人 owner 的圈子 -> 移除所有圈子成员关系 -> 撤销会话
+		// -> 清理授权绑定 -> 软删账号 -> 清当前圈子选择。业务历史保留供审计。
+		DeleteAccount(ctx context.Context, in v1.AccountDeleteReq) (*v1.AccountDeleteOutput, error)
 		// GetAnalyticsSummary 查询成员任务完成数或星星数量统计汇总。
 		GetAnalyticsSummary(ctx context.Context, in v1.AnalyticsSummaryReq) (*v1.AnalyticsSummaryOutput, error)
 		// ListCompletedTasks 查询成员已完成任务明细。
@@ -21,9 +25,19 @@ type (
 		// CreateCircle 创建圈子并把当前用户设为所有者。
 		CreateCircle(ctx context.Context, in v1.CircleCreateReq) (*v1.CircleCreateOutput, error)
 		// ListCircles 查询当前用户加入的圈子及角色。
-		ListCircles(ctx context.Context) (*v1.CircleListOutput, error)
+		ListCircles(ctx context.Context, roleFilter string) (*v1.CircleListOutput, error)
 		// SelectCircle 选择当前圈子，校验用户必须是该圈子成员。
 		SelectCircle(ctx context.Context, in v1.CircleSelectReq) (*v1.CircleSelectOutput, error)
+		// GetCircleSelection 查询用户当前选中的圈子。
+		// 未选择过、所选圈子已解散或用户已不是有效成员时返回空（circleId=0），由前端回退到圈子列表。
+		GetCircleSelection(ctx context.Context, _ v1.CircleSelectionReq) (*v1.CircleSelectionOutput, error)
+		// UpdateCircle 更新圈子资料，仅所有者可操作。
+		UpdateCircle(ctx context.Context, in v1.CircleUpdateReq) (*v1.CircleUpdateOutput, error)
+		// DeleteCircle 解散圈子，仅所有者可操作。
+		// 软删圈子 + 成员全部失效 + 清除所有成员的当前圈子选择；任务/星星/流水历史保留。
+		DeleteCircle(ctx context.Context, in v1.CircleDeleteReq) (*v1.CircleDeleteOutput, error)
+		// LeaveCircle 退出群组，所有者不可直接退出（须先解散）。
+		LeaveCircle(ctx context.Context, in v1.CircleLeaveReq) (*v1.CircleLeaveOutput, error)
 		// GetEnums 返回 task 服务全部业务枚举取值，供前端联调与文档查阅。
 		// 枚举值统一引用 consts 包常量，避免与业务校验脱节。
 		GetEnums(ctx context.Context, in v1.EnumsReq) (*v1.EnumsOutput, error)
@@ -37,6 +51,21 @@ type (
 		CreateInvitation(ctx context.Context, in v1.InvitationCreateReq) (*v1.InvitationCreateOutput, error)
 		// PreviewInvitation 预览邀请码对应的圈子信息。
 		PreviewInvitation(ctx context.Context, inviteCode string) (*v1.InvitationPreviewOutput, error)
+		// JoinInvitation 使用邀请码加入圈子（已登录用户）。
+		// 与未登录 invite 登录路径共用 resolveInvitationJoin，保持同一套最严校验。
+		JoinInvitation(ctx context.Context, in v1.InvitationJoinReq) (*v1.InvitationJoinOutput, error)
+		// UpdateMember 更新成员在圈子内的展示资料（名称/头像/虚拟形象）。
+		// 成员本人可改自己；owner/管理员可改管辖范围内的成员。
+		UpdateMember(ctx context.Context, in v1.MemberUpdateReq) (*v1.MemberUpdateOutput, error)
+		// DeleteMember 移除成员。
+		// owner 可移除管理员和普通成员（不可移除自己）；管理员仅可移除普通成员；不可移除 owner。
+		DeleteMember(ctx context.Context, in v1.MemberDeleteReq) (*v1.MemberDeleteOutput, error)
+		// ApplyTaskPenalties 扫描所有超时未完成且未扣惩罚的任务实例，原子扣星并写流水。
+		// 由 server 层的 cron 每分钟调用；可安全重复执行，每条 occurrence 用 CAS 保证只扣一次。
+		ApplyTaskPenalties(ctx context.Context) error
+		// NotifyDueSoonTasks 扫描截止时间前 1 小时内仍未完成的任务，通知管理员"任务即将过期"。
+		// 每个 occurrence 只提醒一次（按 notification 表的 notify_type+reference_id 去重）。
+		NotifyDueSoonTasks(ctx context.Context) error
 		// CreateReward 创建奖励并保存可兑换成员分配。
 		CreateReward(ctx context.Context, in v1.RewardCreateReq) (*v1.RewardCreateOutput, error)
 		// ListRewards 查询圈子奖励列表。
@@ -71,6 +100,8 @@ type (
 		UpdateTag(ctx context.Context, in v1.TagUpdateReq) (*v1.TagUpdateOutput, error)
 		// DeleteTag 软删除圈子内的标签；若仍有任务引用则拒绝删除。
 		DeleteTag(ctx context.Context, in v1.TagDeleteReq) (*v1.TagDeleteOutput, error)
+		// GetTaskDetail 查询任务定义详情，包括完整配置和分配成员列表。
+		GetTaskDetail(ctx context.Context, in v1.TaskDetailReq) (*v1.TaskDetailOutput, error)
 		// CreateTask 创建任务并按重复规则展开实例。
 		CreateTask(ctx context.Context, in v1.TaskCreateReq) (*v1.TaskCreateOutput, error)
 		// UpdateTask 更新任务配置并重建成员分配。
@@ -81,6 +112,13 @@ type (
 		CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.TaskCompleteOutput, error)
 		// CancelTask 取消任务完成，在事务内写取消记录并回滚星星。
 		CancelTask(ctx context.Context, in v1.TaskCancelReq) (*v1.TaskCancelOutput, error)
+		// ResetTask 管理员重置任务：把已完成/已取消的 occurrence 恢复为 pending，
+		// 退还当初发放的完成奖励星星，清理完成/取消审计记录，并通知被分配成员。
+		// 仅 owner/administrator 可操作；成员本人撤销完成请走 CancelTask。
+		ResetTask(ctx context.Context, in v1.TaskResetReq) (*v1.TaskResetOutput, error)
+		// RegisterFile 登记客户端已直传到对象存储的文件元数据。
+		// 后端只存元数据，不承载文件二进制流量；归属上传者本人，可选关联其所在圈子的成员。
+		RegisterFile(ctx context.Context, in v1.FileRegisterReq) (*v1.FileRegisterOutput, error)
 	}
 )
 

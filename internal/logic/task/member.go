@@ -29,7 +29,7 @@ func (s *sTask) ListMembers(ctx context.Context, circleId uint64) (*v1.MemberLis
 	records, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable).Ctx(ctx).
 		Where("circle_id", circleId).
 		Where("status", 1).
-		WhereNull("deleted_at").
+		Where("deleted_at", 0).
 		OrderAsc("id").All()
 	if err != nil {
 		return nil, err
@@ -39,6 +39,7 @@ func (s *sTask) ListMembers(ctx context.Context, circleId uint64) (*v1.MemberLis
 		items = append(items, v1.MemberListItem{
 			MemberId:    record["id"].Uint64(),
 			DisplayName: record["display_name"].String(),
+			Gender:      record["gender"].String(),
 			Role:        record["role"].String(),
 			AvatarUrl:   record["avatar_url"].String(),
 			AvatarStyle: record["avatar_style"].String(),
@@ -60,9 +61,20 @@ func (s *sTask) CreateMember(ctx context.Context, in v1.MemberCreateReq) (*v1.Me
 		}
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle manager role required")
 	}
+	// 免费版配额校验（配置开关默认关闭）。
+	if quota := utils.GetTaskQuotaConfig(ctx); quota.Enabled {
+		count, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable).Ctx(ctx).
+			Where("circle_id", in.CircleId).Where("status", 1).Count()
+		if err != nil {
+			return nil, err
+		}
+		if int(count) >= quota.MaxMembers {
+			return nil, gerror.NewCode(gcode.CodeInvalidParameter, "member quota exceeded")
+		}
+	}
 	var out *v1.MemberCreateOutput
 	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
-		memberId, err := s.createCircleMember(ctx, tx, in.CircleId, 0, in.Role, in.DisplayName, in.AvatarUrl, in.AvatarStyle)
+		memberId, err := s.createCircleMember(ctx, tx, in.CircleId, 0, in.Role, in.DisplayName, in.Gender, in.AvatarUrl, in.AvatarStyle)
 		if err != nil {
 			return err
 		}
@@ -105,13 +117,13 @@ func (s *sTask) CreateInvitation(ctx context.Context, in v1.InvitationCreateReq)
 		"invite_code":     code,
 		"invite_role":     in.InviteRole,
 		"bind_member_id":  in.MemberId,
-		"expires_at":      expiresAt,
+		"expires_at":      expiresAt.Unix(),
 		"status":          1,
 	}).Insert()
 	if err != nil {
 		return nil, err
 	}
-	return &v1.InvitationCreateOutput{InviteCode: code, ExpiresAtMs: expiresAt.UnixMilli()}, nil
+	return &v1.InvitationCreateOutput{InviteCode: code, ExpiresAt: expiresAt.Unix()}, nil
 }
 
 // PreviewInvitation 预览邀请码对应的圈子信息。
@@ -119,14 +131,14 @@ func (s *sTask) PreviewInvitation(ctx context.Context, inviteCode string) (*v1.I
 	code := strings.TrimSpace(inviteCode)
 	record, err := utils.TaskDB(ctx).Model(consts.TaskInvitationTable+" i").Ctx(ctx).
 		LeftJoin(consts.TaskCircleTable+" c", "c.id = i.circle_id").
-		Fields("c.id AS circle_id,c.name AS circle_name,i.invite_role").
+		Fields("c.id AS circle_id,c.name AS circle_name,c.status AS circle_status,i.invite_role").
 		Where("i.invite_code", code).
 		Where("i.status", 1).
-		WhereGT("i.expires_at", utils.NowUTC()).One()
+		WhereGT("i.expires_at", utils.NowUnix()).One()
 	if err != nil {
 		return nil, err
 	}
-	if record.IsEmpty() {
+	if record.IsEmpty() || record["circle_status"].Int() != 1 {
 		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "invite code is invalid or expired")
 	}
 	return &v1.InvitationPreviewOutput{
@@ -134,6 +146,134 @@ func (s *sTask) PreviewInvitation(ctx context.Context, inviteCode string) (*v1.I
 		CircleName: record["circle_name"].String(),
 		InviteRole: record["invite_role"].String(),
 	}, nil
+}
+
+// JoinInvitation 使用邀请码加入圈子（已登录用户）。
+// 与未登录 invite 登录路径共用 resolveInvitationJoin，保持同一套最严校验。
+func (s *sTask) JoinInvitation(ctx context.Context, in v1.InvitationJoinReq) (*v1.InvitationJoinOutput, error) {
+	userId, err := currentUserId(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out *v1.InvitationJoinOutput
+	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		account, err := tx.Model(consts.TaskAccountTable).Ctx(ctx).Where("id", userId).One()
+		if err != nil {
+			return err
+		}
+		displayName := ""
+		if !account.IsEmpty() {
+			displayName = account["display_name"].String()
+		}
+		joined, err := s.resolveInvitationJoin(ctx, tx, in.InviteCode, userId, displayName)
+		if err != nil {
+			return err
+		}
+		out = &v1.InvitationJoinOutput{CircleId: joined.CircleId, MemberId: joined.MemberId, Role: joined.Role}
+		return nil
+	})
+	return out, err
+}
+
+// UpdateMember 更新成员在圈子内的展示资料（名称/头像/虚拟形象）。
+// 成员本人可改自己；owner/管理员可改管辖范围内的成员。
+func (s *sTask) UpdateMember(ctx context.Context, in v1.MemberUpdateReq) (*v1.MemberUpdateOutput, error) {
+	userId, err := currentUserId(ctx)
+	if err != nil {
+		return nil, err
+	}
+	target, err := s.activeCircleMember(ctx, in.CircleId, in.MemberId)
+	if err != nil {
+		return nil, err
+	}
+	if target["user_id"].Uint64() != userId {
+		actorRole, err := s.circleMemberRole(ctx, in.CircleId, userId)
+		if err != nil {
+			return nil, err
+		}
+		if actorRole != consts.TaskRoleOwner && actorRole != consts.TaskRoleAdministrator {
+			return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle manager role required")
+		}
+		if target["role"].String() == consts.TaskRoleOwner {
+			return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle owner profile cannot be edited by others")
+		}
+	}
+	if _, err = utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable).Ctx(ctx).
+		Where("id", in.MemberId).Where("circle_id", in.CircleId).Where("status", 1).
+		Data(map[string]any{
+			"display_name": in.DisplayName,
+			"gender":       in.Gender,
+			"avatar_url":   in.AvatarUrl,
+			"avatar_style": in.AvatarStyle,
+		}).Update(); err != nil {
+		return nil, err
+	}
+	return &v1.MemberUpdateOutput{MemberId: in.MemberId}, nil
+}
+
+// DeleteMember 移除成员。
+// owner 可移除管理员和普通成员（不可移除自己）；管理员仅可移除普通成员；不可移除 owner。
+func (s *sTask) DeleteMember(ctx context.Context, in v1.MemberDeleteReq) (*v1.MemberDeleteOutput, error) {
+	userId, err := currentUserId(ctx)
+	if err != nil {
+		return nil, err
+	}
+	actorRole, err := s.circleMemberRole(ctx, in.CircleId, userId)
+	if err != nil {
+		return nil, err
+	}
+	if actorRole != consts.TaskRoleOwner && actorRole != consts.TaskRoleAdministrator {
+		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle manager role required")
+	}
+	target, err := s.activeCircleMember(ctx, in.CircleId, in.MemberId)
+	if err != nil {
+		return nil, err
+	}
+	targetRole := target["role"].String()
+	if targetRole == consts.TaskRoleOwner {
+		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle owner cannot be removed")
+	}
+	// 先判角色权限，再判是否本人，保证越权尝试返回准确的权限错误。
+	if actorRole == consts.TaskRoleAdministrator && targetRole != consts.TaskRoleMember {
+		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "administrator can only remove members")
+	}
+	if target["user_id"].Uint64() == userId {
+		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "use leave to exit the circle")
+	}
+	result, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable).Ctx(ctx).
+		Where("id", in.MemberId).Where("circle_id", in.CircleId).Where("status", 1).
+		Data(map[string]any{"status": 0, "deleted_at": utils.NowUnix()}).Update()
+	if err != nil {
+		return nil, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	if affected == 0 {
+		return nil, gerror.NewCode(gcode.CodeNotFound, "member not found in circle")
+	}
+	// 若被移除成员当前选中的是该圈子，清空其选择。
+	if targetUserId := target["user_id"].Uint64(); targetUserId > 0 {
+		if _, err = utils.TaskDB(ctx).Model(consts.TaskCircleSelectionTable).Ctx(ctx).
+			Where("user_id", targetUserId).Where("circle_id", in.CircleId).Delete(); err != nil {
+			return nil, err
+		}
+	}
+	return &v1.MemberDeleteOutput{MemberId: in.MemberId}, nil
+}
+
+// activeCircleMember 查询圈子内有效成员。
+func (s *sTask) activeCircleMember(ctx context.Context, circleId, memberId uint64) (gdb.Record, error) {
+	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable).Ctx(ctx).
+		Where("id", memberId).Where("circle_id", circleId).Where("status", 1).One()
+	if err != nil {
+		return nil, err
+	}
+	if record.IsEmpty() {
+		return nil, gerror.NewCode(gcode.CodeNotFound, "member not found in circle")
+	}
+	return record, nil
 }
 
 // isCircleMember 判断用户是否为圈子有效成员。

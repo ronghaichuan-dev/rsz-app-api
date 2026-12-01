@@ -34,6 +34,17 @@ func (s *sTask) GetEnums(ctx context.Context, in v1.EnumsReq) (*v1.EnumsOutput, 
 			},
 		},
 		{
+			Name:        "circleListRole",
+			Title:       "圈子列表角色筛选",
+			Description: "GET /v1/circles 的 role 查询参数；不传返回全部并按 managed/joined 分组",
+			Items: []v1.EnumItem{
+				{Value: "managed", Meaning: "我管理的", Description: "便捷值，包含 owner 与 administrator"},
+				{Value: consts.TaskRoleOwner, Meaning: "所有者", Description: "仅返回我创建的圈子"},
+				{Value: consts.TaskRoleAdministrator, Meaning: "管理员", Description: "仅返回我被任命为管理员的圈子"},
+				{Value: consts.TaskRoleMember, Meaning: "普通成员", Description: "仅返回我以普通成员身份加入的圈子"},
+			},
+		},
+		{
 			Name:        "adjustDirection",
 			Title:       "星星调整方向",
 			Description: "POST /v1/stars/adjust 的 direction 字段；amount 只传正数，增减由此字段决定",
@@ -69,8 +80,10 @@ func (s *sTask) GetEnums(ctx context.Context, in v1.EnumsReq) (*v1.EnumsOutput, 
 			Items: []v1.EnumItem{
 				{Value: consts.TaskLedgerTaskCompletion, Meaning: "任务完成", Description: "amount 为正，完成-task"},
 				{Value: consts.TaskLedgerTaskCancel, Meaning: "任务取消", Description: "amount 为负，回滚已加的星星"},
+				{Value: consts.TaskLedgerTaskReset, Meaning: "任务重置", Description: "amount 为负，管理员重置已完成任务时退还星星"},
 				{Value: consts.TaskLedgerRewardExchange, Meaning: "奖励兑换", Description: "amount 为负，兑换奖励扣星"},
 				{Value: consts.TaskLedgerAdjustment, Meaning: "手工调整", Description: "由家长/管理员手动增减或撤销兑换"},
+				{Value: consts.TaskLedgerTaskPenalty, Meaning: "超时惩罚", Description: "amount 为负，限时任务超时未完成时由定时任务扣除"},
 			},
 		},
 		{

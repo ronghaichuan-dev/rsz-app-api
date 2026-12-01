@@ -12,13 +12,17 @@ type TaskCreateReq struct {
 	TagId          uint64   `json:"tagId" dc:"任务标签编号"`
 	RewardStars    int      `json:"rewardStars" v:"min:0" dc:"完成奖励星星数"`
 	PenaltyStars   int      `json:"penaltyStars" v:"min:0" dc:"未完成惩罚星星数"`
+	PenaltyEnabled bool     `json:"penaltyEnabled" dc:"惩罚开关，false时超时不扣惩罚星"`
 	MemberIds      []uint64 `json:"memberIds" dc:"指派成员编号列表"`
 	RepeatRule     string   `json:"repeatRule" v:"in:none,day,week,month,year,custom" dc:"重复规则"`
 	RepeatConfig   string   `json:"repeatConfig" dc:"重复配置，JSON格式"`
+	RepeatEndCount int      `json:"repeatEndCount" v:"min:0|max:365" dc:"重复按次数结束，0表示仅按结束日期"`
 	TimeLimit      string   `json:"timeLimit" v:"in:all_day,custom" dc:"时间限制"`
+	TimeLimitTime  string   `json:"timeLimitTime" v:"length:0,5" dc:"截止时间点HH:mm，仅展示用"`
+	DeadlineAt     int64    `json:"deadlineAt" v:"between:0,9999999999#deadlineAt must be Unix seconds" dc:"任务截止绝对时间Unix秒，timeLimit=custom时必传"`
 	ReminderConfig string   `json:"reminderConfig" dc:"提醒配置，JSON格式"`
-	StartDate      string   `json:"startDate" dc:"开始日期，yyyy-MM-dd"`
-	EndDate        string   `json:"endDate" dc:"结束日期，yyyy-MM-dd"`
+	StartDate      string   `json:"startDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"开始日期，yyyy-MM-dd"`
+	EndDate        string   `json:"endDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期，yyyy-MM-dd"`
 	RequirePhoto   bool     `json:"requirePhoto" dc:"是否需要照片凭证"`
 }
 
@@ -29,16 +33,23 @@ type TaskCreateOutput struct {
 
 // TaskUpdateReq 是更新任务请求。
 type TaskUpdateReq struct {
-	g.Meta       `path:"/tasks/{taskId}" method:"put" tags:"任务积分任务" summary:"更新任务"`
-	TaskId       uint64   `json:"taskId" v:"required|min:1" dc:"任务编号"`
-	Title        string   `json:"title" v:"required|length:1,128" dc:"任务名称"`
-	Notes        string   `json:"notes" dc:"任务备注"`
-	RewardStars  int      `json:"rewardStars" v:"min:0" dc:"完成奖励星星数"`
-	MemberIds    []uint64 `json:"memberIds" dc:"指派成员编号列表"`
-	RepeatRule   string   `json:"repeatRule" v:"in:none,day,week,month,year,custom" dc:"重复规则"`
-	RepeatConfig string   `json:"repeatConfig" dc:"重复配置，JSON格式"`
-	StartDate    string   `json:"startDate" dc:"开始日期"`
-	EndDate      string   `json:"endDate" dc:"结束日期"`
+	g.Meta         `path:"/tasks/{taskId}" method:"put" tags:"任务积分任务" summary:"更新任务"`
+	TaskId         uint64   `json:"taskId" v:"required|min:1" dc:"任务编号"`
+	Title          string   `json:"title" v:"required|length:1,128" dc:"任务名称"`
+	Notes          string   `json:"notes" dc:"任务备注"`
+	RewardStars    int      `json:"rewardStars" v:"min:0" dc:"完成奖励星星数"`
+	PenaltyStars   int      `json:"penaltyStars" v:"min:0" dc:"未完成惩罚星星数"`
+	PenaltyEnabled bool     `json:"penaltyEnabled" dc:"惩罚开关，false时超时不扣惩罚星"`
+	TimeLimit      string   `json:"timeLimit" v:"in:all_day,custom" dc:"时间限制"`
+	TimeLimitTime  string   `json:"timeLimitTime" v:"length:0,5" dc:"截止时间点HH:mm，仅展示用"`
+	DeadlineAt     int64    `json:"deadlineAt" v:"between:0,9999999999#deadlineAt must be Unix seconds" dc:"任务截止绝对时间Unix秒，timeLimit=custom时必传"`
+	RequirePhoto   bool     `json:"requirePhoto" dc:"是否需要照片凭证"`
+	MemberIds      []uint64 `json:"memberIds" dc:"指派成员编号列表"`
+	RepeatRule     string   `json:"repeatRule" v:"in:none,day,week,month,year,custom" dc:"重复规则"`
+	RepeatConfig   string   `json:"repeatConfig" dc:"重复配置，JSON格式"`
+	RepeatEndCount int      `json:"repeatEndCount" v:"min:0|max:365" dc:"重复按次数结束，0表示仅按结束日期"`
+	StartDate      string   `json:"startDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"开始日期"`
+	EndDate        string   `json:"endDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期"`
 }
 
 // TaskUpdateOutput 是更新任务业务输出。
@@ -52,10 +63,10 @@ type TaskListReq struct {
 	CircleId  uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
 	MemberId  uint64 `json:"memberId" dc:"成员编号筛选"`
 	TagId     uint64 `json:"tagId" dc:"标签编号筛选"`
-	Date      string `json:"date" dc:"日期，yyyy-MM-dd"`
+	Date      string `json:"date" v:"date-ymd#date must be yyyy-MM-dd" dc:"日期，yyyy-MM-dd"`
 	Status    string `json:"status" v:"in:pending,completed,cancelled" dc:"状态筛选"`
-	StartDate string `json:"startDate" dc:"起始日期"`
-	EndDate   string `json:"endDate" dc:"结束日期"`
+	StartDate string `json:"startDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"起始日期"`
+	EndDate   string `json:"endDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期"`
 	Limit     int    `json:"limit" v:"min:0|max:200" dc:"每页条数，默认50"`
 }
 
@@ -66,19 +77,29 @@ type TaskListOutput struct {
 
 // TaskListItem 是任务列表项。
 type TaskListItem struct {
-	TaskId       uint64 `json:"taskId" dc:"任务编号"`
-	OccurrenceId uint64 `json:"occurrenceId" dc:"任务实例编号"`
-	MemberId     uint64 `json:"memberId" dc:"成员编号"`
-	Title        string `json:"title" dc:"任务名称"`
-	Icon         string `json:"icon" dc:"任务图标"`
-	TagId        uint64 `json:"tagId" dc:"任务标签编号，0表示无标签"`
-	TagName      string `json:"tagName" dc:"标签名称，无标签时为空串"`
-	TagColor     string `json:"tagColor" dc:"标签颜色，无标签时为空串"`
-	TagIcon      string `json:"tagIcon" dc:"标签图标，无标签时为空串"`
-	DueDate      string `json:"dueDate" dc:"任务日期"`
-	Status       string `json:"status" dc:"状态"`
-	RewardStars  int    `json:"rewardStars" dc:"奖励星星数"`
-	RequirePhoto bool   `json:"requirePhoto" dc:"是否需要照片"`
+	TaskId         uint64 `json:"taskId" dc:"任务编号"`
+	OccurrenceId   uint64 `json:"occurrenceId" dc:"任务实例编号"`
+	MemberId       uint64 `json:"memberId" dc:"成员编号"`
+	Title          string `json:"title" dc:"任务名称"`
+	Icon           string `json:"icon" dc:"任务图标"`
+	TagId          uint64 `json:"tagId" dc:"任务标签编号，0表示无标签"`
+	TagName        string `json:"tagName" dc:"标签名称，无标签时为空串"`
+	TagColor       string `json:"tagColor" dc:"标签颜色，无标签时为空串"`
+	TagIcon        string `json:"tagIcon" dc:"标签图标，无标签时为空串"`
+	DueDate        string `json:"dueDate" dc:"任务日期"`
+	TimeLimitTime  string `json:"timeLimitTime" dc:"截止时间点HH:mm，仅展示用"`
+	DeadlineAt     int64  `json:"deadlineAt" dc:"任务截止绝对时间Unix秒，0表示无截止"`
+	PenaltyStars   int    `json:"penaltyStars" dc:"超时惩罚星星数"`
+	PenaltyEnabled bool   `json:"penaltyEnabled" dc:"惩罚开关"`
+	PenaltyApplied bool   `json:"penaltyApplied" dc:"是否已扣惩罚星"`
+	RepeatEndCount int    `json:"repeatEndCount" dc:"重复按次数结束数量，0表示不限制"`
+	Status         string `json:"status" dc:"状态"`
+	RewardStars    int    `json:"rewardStars" dc:"奖励星星数"`
+	RequirePhoto   bool   `json:"requirePhoto" dc:"是否需要照片"`
+	HasRepeat      bool   `json:"hasRepeat" dc:"是否有重复规则"`
+	HasReminder    bool   `json:"hasReminder" dc:"是否设置了提醒或时间限制"`
+	HasPhoto       bool   `json:"hasPhoto" dc:"是否需要照片凭证"`
+	HasNotes       bool   `json:"hasNotes" dc:"是否有备注"`
 }
 
 // TaskCompleteReq 是完成任务请求。

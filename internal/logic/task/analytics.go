@@ -9,6 +9,7 @@ import (
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/gogf/gf/v2/frame/g"
 
 	v1 "rslytics-app-api/internal/api/task/v1"
 	"rslytics-app-api/internal/consts"
@@ -41,6 +42,8 @@ func (s *sTask) GetAnalyticsSummary(ctx context.Context, in v1.AnalyticsSummaryR
 		Total:    total,
 		Daily:    daily,
 		Hourly:   hourly,
+		// 订阅逻辑由客户端处理；后端仅提供配置标记决定是否显示锁定层。
+		PremiumRequired: g.Cfg().MustGet(ctx, "features.analyticsPremiumRequired", false).Bool(),
 	}, nil
 }
 
@@ -67,8 +70,8 @@ func (s *sTask) ListCompletedTasks(ctx context.Context, in v1.CompletedTaskListR
 		Fields("c.occurrence_id,c.member_id,c.photo_asset_id,c.completed_at,d.title,d.icon,d.reward_stars").
 		Where("c.member_id", in.MemberId).
 		Where("d.circle_id", in.CircleId).
-		WhereGTE("c.completed_at", from).
-		WhereLT("c.completed_at", to).
+		WhereGTE("c.completed_at", from.Unix()).
+		WhereLT("c.completed_at", to.Unix()).
 		OrderDesc("c.completed_at").Limit(limit).All()
 	if err != nil {
 		return nil, err
@@ -76,13 +79,13 @@ func (s *sTask) ListCompletedTasks(ctx context.Context, in v1.CompletedTaskListR
 	items := make([]v1.CompletedTaskDetail, 0, len(records))
 	for _, record := range records {
 		items = append(items, v1.CompletedTaskDetail{
-			TaskId:        record["occurrence_id"].Uint64(),
-			MemberId:      record["member_id"].Uint64(),
-			Title:         record["title"].String(),
-			Icon:          record["icon"].String(),
-			Star:          record["reward_stars"].Int(),
-			PhotoUrl:      record["photo_asset_id"].String(),
-			CompletedAtMs: utils.ParseDBTimeMs(record["completed_at"]),
+			TaskId:      record["occurrence_id"].Uint64(),
+			MemberId:    record["member_id"].Uint64(),
+			Title:       record["title"].String(),
+			Icon:        record["icon"].String(),
+			Star:        record["reward_stars"].Int(),
+			PhotoUrl:    resolveUploadedFileUrl(ctx, record["photo_asset_id"].String()),
+			CompletedAt: utils.ParseDBTimeSec(record["completed_at"]),
 		})
 	}
 	return &v1.CompletedTaskListOutput{
@@ -250,7 +253,7 @@ func (s *sTask) collectAnalytics(ctx context.Context, circleId, memberId uint64,
 	daily := make([]v1.AnalyticsPoint, 0, len(dailyMap))
 	for date, value := range dailyMap {
 		dayStart, _ := time.ParseInLocation(consts.DateLayout, date, loc)
-		daily = append(daily, v1.AnalyticsPoint{Label: date, Date: date, Value: value, DateMs: dayStart.UnixMilli()})
+		daily = append(daily, v1.AnalyticsPoint{Label: date, Date: date, Value: value, DateAt: dayStart.Unix()})
 	}
 	sort.Slice(daily, func(i, j int) bool { return daily[i].Date < daily[j].Date })
 	hourly := make([]v1.AnalyticsPoint, 0, 24)
@@ -277,15 +280,15 @@ func (s *sTask) analyticsRows(ctx context.Context, circleId, memberId uint64, me
 			Fields("c.completed_at AS event_at").
 			Where("c.member_id", memberId).
 			Where("d.circle_id", circleId).
-			WhereGTE("c.completed_at", from).
-			WhereLT("c.completed_at", to).All()
+			WhereGTE("c.completed_at", from.Unix()).
+			WhereLT("c.completed_at", to.Unix()).All()
 	} else {
 		records, err = utils.TaskDB(ctx).Model(consts.TaskStarLedgerTable).Ctx(ctx).
 			Fields("created_at AS event_at,amount").
 			Where("member_id", memberId).
 			Where("amount > 0").
-			WhereGTE("created_at", from).
-			WhereLT("created_at", to).All()
+			WhereGTE("created_at", from.Unix()).
+			WhereLT("created_at", to.Unix()).All()
 	}
 	if err != nil {
 		return nil, err
@@ -296,7 +299,7 @@ func (s *sTask) analyticsRows(ctx context.Context, circleId, memberId uint64, me
 		if metric == v1.AnalyticsMetricStars {
 			value = record["amount"].Int()
 		}
-		rows = append(rows, analyticsRow{TimeAt: utils.ParseDBTimeMsToTime(record["event_at"]), Amount: value})
+		rows = append(rows, analyticsRow{TimeAt: time.Unix(utils.ParseDBTimeSec(record["event_at"]), 0).UTC(), Amount: value})
 	}
 	return rows, nil
 }

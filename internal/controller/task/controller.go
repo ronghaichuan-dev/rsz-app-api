@@ -27,7 +27,12 @@ func (c *Controller) CreateCircle(ctx context.Context, req *v1.CircleCreateReq) 
 
 // ListCircles 处理圈子列表请求。
 func (c *Controller) ListCircles(ctx context.Context, req *v1.CircleListReq) (*v1.CircleListOutput, error) {
-	return service.Task().ListCircles(ctx)
+	return service.Task().ListCircles(ctx, req.Role)
+}
+
+// GetCircleSelection 处理查询当前选中圈子请求。
+func (c *Controller) GetCircleSelection(ctx context.Context, req *v1.CircleSelectionReq) (*v1.CircleSelectionOutput, error) {
+	return service.Task().GetCircleSelection(ctx, *req)
 }
 
 // SelectCircle 处理选择圈子请求。
@@ -53,6 +58,11 @@ func (c *Controller) CreateInvitation(ctx context.Context, req *v1.InvitationCre
 // PreviewInvitation 处理邀请码预览请求。
 func (c *Controller) PreviewInvitation(ctx context.Context, req *v1.InvitationPreviewReq) (*v1.InvitationPreviewOutput, error) {
 	return service.Task().PreviewInvitation(ctx, req.InviteCode)
+}
+
+// JoinInvitation 处理使用邀请码加入圈子请求。
+func (c *Controller) JoinInvitation(ctx context.Context, req *v1.InvitationJoinReq) (*v1.InvitationJoinOutput, error) {
+	return service.Task().JoinInvitation(ctx, *req)
 }
 
 // CreateTask 处理创建任务请求。
@@ -158,6 +168,51 @@ func (c *Controller) ListCompletedTasks(ctx context.Context, req *v1.CompletedTa
 // CompareAnalytics 处理成员数据对比请求。
 func (c *Controller) CompareAnalytics(ctx context.Context, req *v1.AnalyticsCompareReq) (*v1.AnalyticsCompareOutput, error) {
 	return service.Task().CompareAnalytics(ctx, *req)
+}
+
+// GetTaskDetail 处理查询任务详情请求。
+func (c *Controller) GetTaskDetail(ctx context.Context, req *v1.TaskDetailReq) (*v1.TaskDetailOutput, error) {
+	return service.Task().GetTaskDetail(ctx, *req)
+}
+
+// ResetTask 处理管理员重置任务请求。
+func (c *Controller) ResetTask(ctx context.Context, req *v1.TaskResetReq) (*v1.TaskResetOutput, error) {
+	return service.Task().ResetTask(ctx, *req)
+}
+
+// DeleteAccount 处理账号注销请求。
+func (c *Controller) DeleteAccount(ctx context.Context, req *v1.AccountDeleteReq) (*v1.AccountDeleteOutput, error) {
+	return service.Task().DeleteAccount(ctx, *req)
+}
+
+// RegisterFile 处理上传文件登记请求。
+func (c *Controller) RegisterFile(ctx context.Context, req *v1.FileRegisterReq) (*v1.FileRegisterOutput, error) {
+	return service.Task().RegisterFile(ctx, *req)
+}
+
+// UpdateCircle 处理更新圈子资料请求。
+func (c *Controller) UpdateCircle(ctx context.Context, req *v1.CircleUpdateReq) (*v1.CircleUpdateOutput, error) {
+	return service.Task().UpdateCircle(ctx, *req)
+}
+
+// DeleteCircle 处理解散圈子请求。
+func (c *Controller) DeleteCircle(ctx context.Context, req *v1.CircleDeleteReq) (*v1.CircleDeleteOutput, error) {
+	return service.Task().DeleteCircle(ctx, *req)
+}
+
+// LeaveCircle 处理退出群组请求。
+func (c *Controller) LeaveCircle(ctx context.Context, req *v1.CircleLeaveReq) (*v1.CircleLeaveOutput, error) {
+	return service.Task().LeaveCircle(ctx, *req)
+}
+
+// UpdateMember 处理更新成员资料请求。
+func (c *Controller) UpdateMember(ctx context.Context, req *v1.MemberUpdateReq) (*v1.MemberUpdateOutput, error) {
+	return service.Task().UpdateMember(ctx, *req)
+}
+
+// DeleteMember 处理移除成员请求。
+func (c *Controller) DeleteMember(ctx context.Context, req *v1.MemberDeleteReq) (*v1.MemberDeleteOutput, error) {
+	return service.Task().DeleteMember(ctx, *req)
 }
 
 // GetEnums 处理业务枚举查询请求。

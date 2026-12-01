@@ -19,17 +19,37 @@ func (s *sTask) CreateCircle(ctx context.Context, in v1.CircleCreateReq) (*v1.Ci
 	if err != nil {
 		return nil, err
 	}
+	timezone, err := utils.NormalizeTaskTimezone(in.Timezone)
+	if err != nil {
+		return nil, err
+	}
+	// 免费版配额校验（配置开关默认关闭）。
+	if quota := utils.GetTaskQuotaConfig(ctx); quota.Enabled {
+		count, err := utils.TaskDB(ctx).Model(consts.TaskCircleTable).Ctx(ctx).
+			Where("owner_user_id", userId).Where("status", 1).Where("deleted_at", 0).Count()
+		if err != nil {
+			return nil, err
+		}
+		if int(count) >= quota.MaxCircles {
+			return nil, gerror.NewCode(gcode.CodeInvalidParameter, "circle quota exceeded")
+		}
+	}
 	var out *v1.CircleCreateOutput
 	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		circleId, err := tx.Model(consts.TaskCircleTable).Ctx(ctx).Data(map[string]any{
 			"owner_user_id": userId,
 			"name":          in.Name,
+			"timezone":      timezone,
 			"status":        1,
 		}).InsertAndGetId()
 		if err != nil {
 			return err
 		}
-		if _, err = s.createCircleMember(ctx, tx, uint64(circleId), userId, consts.TaskRoleOwner, "", "", ""); err != nil {
+		if _, err = s.createCircleMember(ctx, tx, uint64(circleId), userId, consts.TaskRoleOwner, "", "", "", ""); err != nil {
+			return err
+		}
+		// 创建圈子即设为当前圈子，与邀请码加入行为一致。
+		if err = saveCircleSelectionTx(ctx, tx, userId, uint64(circleId)); err != nil {
 			return err
 		}
 		out = &v1.CircleCreateOutput{CircleId: uint64(circleId)}
@@ -39,31 +59,48 @@ func (s *sTask) CreateCircle(ctx context.Context, in v1.CircleCreateReq) (*v1.Ci
 }
 
 // ListCircles 查询当前用户加入的圈子及角色。
-func (s *sTask) ListCircles(ctx context.Context) (*v1.CircleListOutput, error) {
+func (s *sTask) ListCircles(ctx context.Context, roleFilter string) (*v1.CircleListOutput, error) {
 	userId, err := currentUserId(ctx)
 	if err != nil {
 		return nil, err
 	}
-	records, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
+	model := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
 		LeftJoin(consts.TaskCircleTable+" c", "c.id = m.circle_id").
-		Fields("c.id AS circle_id,c.name, m.role").
+		Fields("c.id AS circle_id,c.name,c.timezone,m.role").
 		Where("m.user_id", userId).
 		Where("m.status", 1).
 		Where("c.status", 1).
-		WhereNull("c.deleted_at").
-		OrderAsc("c.id").All()
+		Where("c.deleted_at", 0)
+	switch strings.TrimSpace(roleFilter) {
+	case consts.TaskRoleOwner, consts.TaskRoleAdministrator, consts.TaskRoleMember:
+		model = model.Where("m.role", roleFilter)
+	case "managed":
+		model = model.WhereIn("m.role", []string{consts.TaskRoleOwner, consts.TaskRoleAdministrator})
+	}
+	records, err := model.OrderAsc("c.id").All()
 	if err != nil {
 		return nil, err
 	}
-	items := make([]v1.CircleListItem, 0, len(records))
+	out := &v1.CircleListOutput{
+		List:    make([]v1.CircleListItem, 0, len(records)),
+		Managed: make([]v1.CircleListItem, 0),
+		Joined:  make([]v1.CircleListItem, 0),
+	}
 	for _, record := range records {
-		items = append(items, v1.CircleListItem{
+		item := v1.CircleListItem{
 			CircleId: record["circle_id"].Uint64(),
 			Name:     record["name"].String(),
+			Timezone: record["timezone"].String(),
 			Role:     record["role"].String(),
-		})
+		}
+		out.List = append(out.List, item)
+		if item.Role == consts.TaskRoleOwner || item.Role == consts.TaskRoleAdministrator {
+			out.Managed = append(out.Managed, item)
+		} else if item.Role == consts.TaskRoleMember {
+			out.Joined = append(out.Joined, item)
+		}
 	}
-	return &v1.CircleListOutput{List: items}, nil
+	return out, nil
 }
 
 // SelectCircle 选择当前圈子，校验用户必须是该圈子成员。
@@ -86,6 +123,36 @@ func (s *sTask) SelectCircle(ctx context.Context, in v1.CircleSelectReq) (*v1.Ci
 		return nil, err
 	}
 	return &v1.CircleSelectOutput{CircleId: in.CircleId}, nil
+}
+
+// GetCircleSelection 查询用户当前选中的圈子。
+// 未选择过、所选圈子已解散或用户已不是有效成员时返回空（circleId=0），由前端回退到圈子列表。
+func (s *sTask) GetCircleSelection(ctx context.Context, _ v1.CircleSelectionReq) (*v1.CircleSelectionOutput, error) {
+	userId, err := currentUserId(ctx)
+	if err != nil {
+		return nil, err
+	}
+	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleSelectionTable+" s").Ctx(ctx).
+		LeftJoin(consts.TaskCircleTable+" c", "c.id = s.circle_id").
+		LeftJoin(consts.TaskCircleMemberTable+" m", "m.circle_id = s.circle_id AND m.user_id = s.user_id").
+		Fields("s.circle_id,c.name,c.timezone,m.role,m.id AS member_id").
+		Where("s.user_id", userId).
+		Where("c.status", 1).
+		Where("c.deleted_at", 0).
+		Where("m.status", 1).One()
+	if err != nil {
+		return nil, err
+	}
+	if record.IsEmpty() || record["circle_id"].Uint64() == 0 {
+		return &v1.CircleSelectionOutput{}, nil
+	}
+	return &v1.CircleSelectionOutput{
+		CircleId: record["circle_id"].Uint64(),
+		Name:     record["name"].String(),
+		Timezone: record["timezone"].String(),
+		Role:     record["role"].String(),
+		MemberId: record["member_id"].Uint64(),
+	}, nil
 }
 
 // saveCircleSelection 保存用户当前选中的圈子，已存在则更新。
@@ -129,7 +196,7 @@ func saveCircleSelectionTx(ctx context.Context, tx gdb.TX, userId, circleId uint
 }
 
 // createCircleMember 在事务内创建圈子成员记录并返回成员编号。
-func (s *sTask) createCircleMember(ctx context.Context, tx gdb.TX, circleId, userId uint64, role, displayName, avatarUrl, avatarStyle string) (uint64, error) {
+func (s *sTask) createCircleMember(ctx context.Context, tx gdb.TX, circleId, userId uint64, role, displayName, gender, avatarUrl, avatarStyle string) (uint64, error) {
 	role = strings.TrimSpace(role)
 	if role == "" {
 		role = consts.TaskRoleMember
@@ -155,11 +222,12 @@ func (s *sTask) createCircleMember(ctx context.Context, tx gdb.TX, circleId, use
 		"user_id":      userId,
 		"role":         role,
 		"display_name": displayName,
+		"gender":       gender,
 		"avatar_url":   avatarUrl,
 		"avatar_style": avatarStyle,
 		"bind_status":  1,
 		"status":       1,
-		"created_at":   utils.NowUTC(),
+		"created_at":   utils.NowUnix(),
 	}).InsertAndGetId()
 	if err != nil {
 		return 0, err

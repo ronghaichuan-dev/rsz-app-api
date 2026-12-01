@@ -7,6 +7,7 @@ type RewardCreateReq struct {
 	g.Meta       `path:"/rewards" method:"post" tags:"任务积分奖励" summary:"创建奖励"`
 	CircleId     uint64   `json:"circleId" v:"required|min:1" dc:"圈子编号"`
 	Name         string   `json:"name" v:"required|length:1,128" dc:"奖励名称"`
+	Description  string   `json:"description" v:"length:0,256" dc:"奖励描述"`
 	Icon         string   `json:"icon" dc:"奖励图标"`
 	PhotoAssetId string   `json:"photoAssetId" dc:"奖励照片资源编号"`
 	CostStars    int      `json:"costStars" v:"required|min:1" dc:"兑换所需星星数"`
@@ -37,8 +38,10 @@ type RewardListOutput struct {
 type RewardListItem struct {
 	RewardId     uint64 `json:"rewardId" dc:"奖励编号"`
 	Name         string `json:"name" dc:"奖励名称"`
+	Description  string `json:"description" dc:"奖励描述"`
 	Icon         string `json:"icon" dc:"奖励图标"`
 	PhotoAssetId string `json:"photoAssetId" dc:"奖励照片资源编号"`
+	PhotoUrl     string `json:"photoUrl" dc:"奖励照片可访问地址"`
 	CostStars    int    `json:"costStars" dc:"兑换所需星星数"`
 	RepeatRule   string `json:"repeatRule" dc:"重复兑换规则"`
 }
@@ -62,8 +65,8 @@ type ExchangeListReq struct {
 	MemberId  uint64 `json:"memberId" dc:"成员编号筛选"`
 	CircleId  uint64 `json:"circleId" dc:"圈子编号筛选"`
 	Status    string `json:"status" v:"in:,pending,redeemed,cancelled" dc:"状态筛选"`
-	StartDate string `json:"startDate" dc:"起始日期"`
-	EndDate   string `json:"endDate" dc:"结束日期"`
+	StartDate string `json:"startDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"起始日期"`
+	EndDate   string `json:"endDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期"`
 	Limit     int    `json:"limit" v:"min:0|max:200" dc:"每页条数"`
 }
 
@@ -74,13 +77,13 @@ type ExchangeListOutput struct {
 
 // ExchangeListItem 是兑换历史项。
 type ExchangeListItem struct {
-	ExchangeId    uint64 `json:"exchangeId" dc:"兑换编号"`
-	RewardId      uint64 `json:"rewardId" dc:"奖励编号"`
-	RewardName    string `json:"rewardName" dc:"奖励名称"`
-	MemberId      uint64 `json:"memberId" dc:"成员编号"`
-	CostStars     int    `json:"costStars" dc:"耗费星星数"`
-	Status        string `json:"status" dc:"状态"`
-	ExchangedAtMs int64  `json:"exchangedAtMs" dc:"兑换时间Unix毫秒时间戳"`
+	ExchangeId  uint64 `json:"exchangeId" dc:"兑换编号"`
+	RewardId    uint64 `json:"rewardId" dc:"奖励编号"`
+	RewardName  string `json:"rewardName" dc:"奖励名称"`
+	MemberId    uint64 `json:"memberId" dc:"成员编号"`
+	CostStars   int    `json:"costStars" dc:"耗费星星数"`
+	Status      string `json:"status" dc:"状态"`
+	ExchangedAt int64  `json:"exchangedAt" dc:"兑换时间Unix秒时间戳"`
 }
 
 // ExchangeHandleReq 是处理兑换状态请求。

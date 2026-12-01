@@ -25,8 +25,8 @@ type CancellationColumns struct {
 	OccurrenceId string // 任务实例编号
 	MemberId     string // 成员编号
 	Reason       string // 取消原因
-	CancelledAt  string // 取消时间
-	CreatedAt    string // 创建时间
+	CancelledAt  string // cancelled_at unix秒(UTC)
+	CreatedAt    string // created_at unix秒(UTC)
 }
 
 // cancellationColumns holds the columns for the table task_cancellation.

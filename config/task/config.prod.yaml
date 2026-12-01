@@ -29,3 +29,12 @@ auth:
     teamId: ""
     keyId: ""
     privateKey: ""
+
+# 产品功能开关（后端不实现订阅/IAP，仅提供可由运营配置的能力标记）
+features:
+  # 数据页详细统计是否需要会员：true时客户端显示锁定层，后端仍返回数据
+  analyticsPremiumRequired: false
+  # 免费版配额校验开关：默认关闭，不阻断现有用户；开启后按下方上限校验
+  quotaEnabled: false
+  maxCirclesPerUser: 1
+  maxMembersPerCircle: 1

@@ -27,12 +27,16 @@ func (s *sTask) CreateReward(ctx context.Context, in v1.RewardCreateReq) (*v1.Re
 		}
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle manager role required")
 	}
+	if err = validatePhotoAsset(ctx, in.PhotoAssetId, userId, 0, consts.TaskUploadUsageReward); err != nil {
+		return nil, err
+	}
 	var out *v1.RewardCreateOutput
 	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		rewardId, err := tx.Model(consts.TaskRewardDefinitionTable).Ctx(ctx).Data(map[string]any{
 			"circle_id":       in.CircleId,
 			"creator_user_id": userId,
 			"name":            in.Name,
+			"description":     in.Description,
 			"icon":            in.Icon,
 			"photo_asset_id":  in.PhotoAssetId,
 			"cost_stars":      in.CostStars,
@@ -59,10 +63,50 @@ func (s *sTask) CreateReward(ctx context.Context, in v1.RewardCreateReq) (*v1.Re
 				return err
 			}
 		}
+		// 通知被分配奖励的成员（排除创建者本人）。
+		creatorId, err := currentUserId(ctx)
+		if err != nil {
+			return err
+		}
+		for _, assignedMemberId := range in.MemberIds {
+			assigned, err := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
+				Where("id", assignedMemberId).Fields("user_id").One()
+			if err != nil {
+				return err
+			}
+			assignedUserId := assigned["user_id"].Uint64()
+			if assignedUserId == 0 || assignedUserId == creatorId {
+				continue
+			}
+			if err = insertNotification(ctx, tx, assignedUserId, in.CircleId,
+				commoni18n.T(ctx, "new reward notice"),
+				commoni18n.Tf(ctx, "a new reward was added: %s", in.Name),
+				consts.TaskNotifyRewardAdded, utils.Uint64String(uint64(rewardId))); err != nil {
+				return err
+			}
+		}
 		out = &v1.RewardCreateOutput{RewardId: uint64(rewardId)}
 		return nil
 	})
 	return out, err
+}
+
+// parseDateStartSec 把 yyyy-MM-dd 解析为当天 00:00:00 UTC 的秒级时间戳。
+func parseDateStartSec(date string) int64 {
+	t, err := time.ParseInLocation(consts.DateLayout, date, time.UTC)
+	if err != nil {
+		return 0
+	}
+	return t.Unix()
+}
+
+// parseDateEndSec 把 yyyy-MM-dd 解析为当天 23:59:59 UTC 的秒级时间戳。
+func parseDateEndSec(date string) int64 {
+	t, err := time.ParseInLocation(consts.DateLayout, date, time.UTC)
+	if err != nil {
+		return 0
+	}
+	return t.Add(24*time.Hour - time.Second).Unix()
 }
 
 // ListRewards 查询圈子奖励列表。
@@ -79,7 +123,7 @@ func (s *sTask) ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.Rewar
 	}
 	model := utils.TaskDB(ctx).Model(consts.TaskRewardDefinitionTable+" r").Ctx(ctx).
 		Fields("r.*").
-		Where("r.circle_id", in.CircleId).Where("r.status", 1).WhereNull("r.deleted_at")
+		Where("r.circle_id", in.CircleId).Where("r.status", 1).Where("r.deleted_at", 0)
 	if in.MemberId > 0 {
 		model = model.LeftJoin(consts.TaskRewardAssignmentTable+" ra", "ra.reward_id = r.id").
 			Where("ra.member_id", in.MemberId)
@@ -97,8 +141,10 @@ func (s *sTask) ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.Rewar
 		items = append(items, v1.RewardListItem{
 			RewardId:     record["id"].Uint64(),
 			Name:         record["name"].String(),
+			Description:  record["description"].String(),
 			Icon:         record["icon"].String(),
 			PhotoAssetId: record["photo_asset_id"].String(),
+			PhotoUrl:     resolveUploadedFileUrl(ctx, record["photo_asset_id"].String()),
 			CostStars:    record["cost_stars"].Int(),
 			RepeatRule:   record["repeat_rule"].String(),
 		})
@@ -111,7 +157,7 @@ func (s *sTask) RedeemReward(ctx context.Context, in v1.RewardRedeemReq) (*v1.Re
 	var out *v1.RewardRedeemOutput
 	err := utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		reward, err := tx.Model(consts.TaskRewardDefinitionTable).Ctx(ctx).
-			Where("id", in.RewardId).Where("status", 1).WhereNull("deleted_at").One()
+			Where("id", in.RewardId).Where("status", 1).Where("deleted_at", 0).One()
 		if err != nil {
 			return err
 		}
@@ -132,7 +178,7 @@ func (s *sTask) RedeemReward(ctx context.Context, in v1.RewardRedeemReq) (*v1.Re
 			"member_id":    in.MemberId,
 			"cost_stars":   cost,
 			"status":       consts.TaskExchangePending,
-			"exchanged_at": utils.NowUTC(),
+			"exchanged_at": utils.NowUnix(),
 		}).InsertAndGetId()
 		if err != nil {
 			return err
@@ -145,7 +191,7 @@ func (s *sTask) RedeemReward(ctx context.Context, in v1.RewardRedeemReq) (*v1.Re
 		if err = s.notifyCircleManagers(ctx, tx, reward["circle_id"].Uint64(),
 			commoni18n.T(ctx, "reward redemption notice"),
 			commoni18n.Tf(ctx, "member requested redemption: %s", reward["name"].String()),
-			"reward_exchange", utils.Uint64String(uint64(exchangeId))); err != nil {
+			consts.TaskNotifyRewardExchanged, utils.Uint64String(uint64(exchangeId))); err != nil {
 			return err
 		}
 		out = &v1.RewardRedeemOutput{ExchangeId: uint64(exchangeId), StarBalance: balance}
@@ -169,10 +215,10 @@ func (s *sTask) ListExchanges(ctx context.Context, in v1.ExchangeListReq) (*v1.E
 		model = model.Where("e.status", in.Status)
 	}
 	if in.StartDate != "" {
-		model = model.WhereGTE("e.exchanged_at", in.StartDate+" 00:00:00")
+		model = model.WhereGTE("e.exchanged_at", parseDateStartSec(in.StartDate))
 	}
 	if in.EndDate != "" {
-		model = model.WhereLTE("e.exchanged_at", in.EndDate+" 23:59:59")
+		model = model.WhereLTE("e.exchanged_at", parseDateEndSec(in.EndDate))
 	}
 	limit := in.Limit
 	if limit <= 0 || limit > 200 {
@@ -185,13 +231,13 @@ func (s *sTask) ListExchanges(ctx context.Context, in v1.ExchangeListReq) (*v1.E
 	items := make([]v1.ExchangeListItem, 0, len(records))
 	for _, record := range records {
 		items = append(items, v1.ExchangeListItem{
-			ExchangeId:    record["exchange_id"].Uint64(),
-			RewardId:      record["reward_id"].Uint64(),
-			RewardName:    record["reward_name"].String(),
-			MemberId:      record["member_id"].Uint64(),
-			CostStars:     record["cost_stars"].Int(),
-			Status:        record["status"].String(),
-			ExchangedAtMs: utils.ParseDBTimeMs(record["exchanged_at"]),
+			ExchangeId:  record["exchange_id"].Uint64(),
+			RewardId:    record["reward_id"].Uint64(),
+			RewardName:  record["reward_name"].String(),
+			MemberId:    record["member_id"].Uint64(),
+			CostStars:   record["cost_stars"].Int(),
+			Status:      record["status"].String(),
+			ExchangedAt: utils.ParseDBTimeSec(record["exchanged_at"]),
 		})
 	}
 	return &v1.ExchangeListOutput{List: items}, nil
@@ -229,7 +275,7 @@ func (s *sTask) HandleExchange(ctx context.Context, in v1.ExchangeHandleReq) (*v
 			return gerror.NewCode(gcode.CodeNotAuthorized, "circle manager role required")
 		}
 		if _, err = tx.Model(consts.TaskRewardExchangeTable).Ctx(ctx).Where("id", in.ExchangeId).
-			Data(map[string]any{"status": in.Status, "handled_at": utils.NowUTC()}).Update(); err != nil {
+			Data(map[string]any{"status": in.Status, "handled_at": utils.NowUnix()}).Update(); err != nil {
 			return err
 		}
 		if in.Status == consts.TaskExchangeCancelled {
@@ -281,38 +327,8 @@ func (s *sTask) checkRewardCooldownInTx(ctx context.Context, tx gdb.TX, reward g
 	if cooldown <= 0 {
 		return nil
 	}
-	if time.Since(last["exchanged_at"].Time()) < time.Duration(cooldown)*24*time.Hour {
+	if time.Since(time.Unix(utils.ParseDBTimeSec(last["exchanged_at"]), 0)) < time.Duration(cooldown)*24*time.Hour {
 		return gerror.NewCode(gcode.CodeInvalidParameter, "reward is in cooldown period")
-	}
-	return nil
-}
-
-// notifyCircleManagers 给圈子管理员写入通知。
-func (s *sTask) notifyCircleManagers(ctx context.Context, tx gdb.TX, circleId uint64, title, content, notifyType, referenceId string) error {
-	managers, err := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
-		Fields("user_id").
-		Where("circle_id", circleId).
-		WhereIn("role", []string{consts.TaskRoleOwner, consts.TaskRoleAdministrator}).
-		Where("status", 1).All()
-	if err != nil {
-		return err
-	}
-	for _, manager := range managers {
-		userId := manager["user_id"].Uint64()
-		if userId == 0 {
-			continue
-		}
-		if _, err = tx.Model(consts.TaskNotificationTable).Ctx(ctx).Data(map[string]any{
-			"user_id":      userId,
-			"circle_id":    circleId,
-			"title":        title,
-			"content":      content,
-			"notify_type":  notifyType,
-			"reference_id": referenceId,
-			"created_at":   utils.NowUTC(),
-		}).Insert(); err != nil {
-			return err
-		}
 	}
 	return nil
 }

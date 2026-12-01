@@ -26,13 +26,14 @@ type CircleMemberColumns struct {
 	UserId      string // 账号编号
 	Role        string // 角色：owner所有者/administrator管理员/member成员
 	DisplayName string // 圈内展示名称
+	Gender      string // 性别：male男/female女/空未设置
 	AvatarUrl   string // 圈内头像地址
 	AvatarStyle string // 虚拟形象样式
 	BindStatus  string // 绑定状态：0未绑定/1已绑定
 	Status      string // 状态：1正常/0移除
-	CreatedAt   string // 创建时间
-	UpdatedAt   string // 更新时间
-	DeletedAt   string // 删除时间
+	CreatedAt   string // created_at unix秒(UTC)
+	UpdatedAt   string // updated_at unix秒(UTC)
+	DeletedAt   string // deleted_at unix秒(UTC)，0未删除
 }
 
 // circleMemberColumns holds the columns for the table task_circle_member.
@@ -42,6 +43,7 @@ var circleMemberColumns = CircleMemberColumns{
 	UserId:      "user_id",
 	Role:        "role",
 	DisplayName: "display_name",
+	Gender:      "gender",
 	AvatarUrl:   "avatar_url",
 	AvatarStyle: "avatar_style",
 	BindStatus:  "bind_status",

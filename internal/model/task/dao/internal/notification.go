@@ -29,7 +29,7 @@ type NotificationColumns struct {
 	NotifyType  string // 通知类型：system系统/reward_exchange兑换提醒
 	ReadStatus  string // 是否已读：1已读/0未读
 	ReferenceId string // 关联业务编号
-	CreatedAt   string // 创建时间
+	CreatedAt   string // created_at unix秒(UTC)
 }
 
 // notificationColumns holds the columns for the table task_notification.

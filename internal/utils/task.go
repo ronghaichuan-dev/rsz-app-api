@@ -9,10 +9,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gtime"
@@ -59,34 +61,108 @@ func GenerateTaskJWT(userId uint64, expiresAt int64, secret string) (string, err
 	return headerPart + "." + claimPart + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), nil
 }
 
-// NowUTC 返回当前 UTC 时间，task 服务所有时间写入与比较统一使用它。
+// TaskQuotaConfig 描述免费版配额限制；Enabled=false 时跳过所有校验。
+type TaskQuotaConfig struct {
+	Enabled    bool
+	MaxCircles int
+	MaxMembers int
+}
+
+// GetTaskQuotaConfig 从配置读取配额开关与上限；未配置时默认关闭，不阻断任何操作。
+func GetTaskQuotaConfig(ctx context.Context) TaskQuotaConfig {
+	return TaskQuotaConfig{
+		Enabled:    g.Cfg().MustGet(ctx, "features.quotaEnabled", false).Bool(),
+		MaxCircles: g.Cfg().MustGet(ctx, "features.maxCirclesPerUser", 1).Int(),
+		MaxMembers: g.Cfg().MustGet(ctx, "features.maxMembersPerCircle", 1).Int(),
+	}
+}
+
+// NormalizeTaskTimezone 校验并规范化 IANA 时区标识，空值返回 UTC。
+func NormalizeTaskTimezone(zoneId string) (string, error) {
+	zoneId = strings.TrimSpace(zoneId)
+	if zoneId == "" {
+		return "UTC", nil
+	}
+	if _, err := time.LoadLocation(zoneId); err != nil {
+		return "", gerror.NewCode(gcode.CodeInvalidParameter, "invalid timezone")
+	}
+	return zoneId, nil
+}
+
+// ValidateClockTime 校验 HH:mm 格式的时间点，空值合法（表示不设截止时间）。
+func ValidateClockTime(value string) error {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil
+	}
+	if _, err := time.Parse("15:04", value); err != nil {
+		return gerror.NewCode(gcode.CodeInvalidParameter, "invalid timeLimitTime")
+	}
+	return nil
+}
+
+// NowUTC 返回当前 UTC 时间点，用于需要 time.Time 运算的场景。
 func NowUTC() time.Time {
 	return time.Now().UTC()
+}
+
+// NowUnix 返回当前 Unix 秒时间戳，task 服务所有时间点字段统一以秒级落库。
+func NowUnix() int64 {
+	return time.Now().Unix()
+}
+
+// ParseDBTimeSec 把数据库中的秒级时间戳字段转换为 int64。
+// 数据库已全量改为 BIGINT 秒，兼容历史 DATETIME 字符串与毫秒值。
+func ParseDBTimeSec(value any) int64 {
+	if value == nil {
+		return 0
+	}
+	switch v := value.(type) {
+	case int64:
+		return normalizeUnixSeconds(v)
+	case int:
+		return normalizeUnixSeconds(int64(v))
+	case uint64:
+		return normalizeUnixSeconds(int64(v))
+	case *gtime.Time:
+		if v == nil {
+			return 0
+		}
+		return v.Timestamp()
+	case gtime.Time:
+		return v.Timestamp()
+	case time.Time:
+		if v.IsZero() {
+			return 0
+		}
+		return v.Unix()
+	default:
+		text := gconv.String(value)
+		if seconds, err := strconv.ParseInt(text, 10, 64); err == nil {
+			return normalizeUnixSeconds(seconds)
+		}
+		return parseDBTimeStringMs(text) / 1000
+	}
+}
+
+// IsUnixSeconds 判断值是否为合法的 Unix 秒级时间戳：0（未设置）或 10 位秒值。
+// 毫秒级时间戳（13 位）、负数、超出 9999999999 的值都被拒绝。
+func IsUnixSeconds(value int64) bool {
+	return value >= 0 && value <= 9999999999
+}
+
+// normalizeUnixSeconds 把可能是毫秒的值归一为秒（大于 1e11 视为毫秒）。
+func normalizeUnixSeconds(value int64) int64 {
+	if value > 100000000000 {
+		return value / 1000
+	}
+	return value
 }
 
 // ParseDBTimeMs 将数据库时间字段转换为 Unix 毫秒时间戳。
 // task 数据库 DATETIME 统一以 UTC 存储，连接串 loc=UTC，故 gtime.Time/Time 均为 UTC。
 func ParseDBTimeMs(value any) int64 {
-	if value == nil {
-		return 0
-	}
-	switch v := value.(type) {
-	case *gtime.Time:
-		if v == nil {
-			return 0
-		}
-		return v.TimestampMilli()
-	case gtime.Time:
-		return v.TimestampMilli()
-	case time.Time:
-		if v.IsZero() {
-			return 0
-		}
-		return v.UnixMilli()
-	default:
-		text := gconv.String(value)
-		return parseDBTimeStringMs(text)
-	}
+	return ParseDBTimeSec(value) * 1000
 }
 
 // ParseDBTimeMsToTime 将数据库时间字段解析为 UTC 绝对时间点。

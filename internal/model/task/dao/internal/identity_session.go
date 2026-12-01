@@ -25,10 +25,10 @@ type IdentitySessionColumns struct {
 	UserId    string // 账号编号
 	TokenHash string // 访问令牌哈希
 	DeviceId  string // 设备编号
-	IssuedAt  string // 签发时间
-	ExpiresAt string // 过期时间
-	RevokedAt string // 撤销时间
-	CreatedAt string // 创建时间
+	IssuedAt  string // issued_at unix秒(UTC)
+	ExpiresAt string // expires_at unix秒(UTC)
+	RevokedAt string // revoked_at unix秒(UTC)
+	CreatedAt string // created_at unix秒(UTC)
 }
 
 // identitySessionColumns holds the columns for the table task_identity_session.

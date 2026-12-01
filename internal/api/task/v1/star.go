@@ -12,7 +12,7 @@ type StarBalanceOutput struct {
 type StarLedgerListReq struct {
 	g.Meta     `path:"/stars/ledger" method:"get" tags:"任务积分星星" summary:"查询星星流水"`
 	MemberId   uint64 `json:"memberId" v:"required|min:1" dc:"成员编号"`
-	ChangeType string `json:"changeType" v:"in:,task_completion,task_cancel,reward_exchange,adjustment" dc:"流水类型筛选"`
+	ChangeType string `json:"changeType" v:"in:,task_completion,task_cancel,reward_exchange,adjustment,task_penalty,task_reset" dc:"流水类型筛选"`
 	Limit      int    `json:"limit" v:"min:0|max:200" dc:"每页条数，默认50"`
 }
 
@@ -28,7 +28,7 @@ type StarLedgerItem struct {
 	Amount       int    `json:"amount" dc:"变动数量"`
 	BalanceAfter int    `json:"balanceAfter" dc:"变动后余额"`
 	Title        string `json:"title" dc:"流水标题"`
-	CreatedAtMs  int64  `json:"createdAtMs" dc:"创建时间Unix毫秒时间戳"`
+	CreatedAt    int64  `json:"createdAt" dc:"创建时间Unix秒时间戳"`
 }
 
 // StarAdjustDirectionPlus 表示增加星星。

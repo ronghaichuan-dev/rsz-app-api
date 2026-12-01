@@ -31,7 +31,10 @@ func (s *sTask) CreateTask(ctx context.Context, in v1.TaskCreateReq) (*v1.TaskCr
 		}
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle manager role required")
 	}
-	dates, err := expandTaskDates(in.RepeatRule, in.RepeatConfig, in.StartDate, in.EndDate)
+	if err = validateTaskTimeLimit(in.TimeLimit, in.TimeLimitTime, in.DeadlineAt); err != nil {
+		return nil, err
+	}
+	dates, err := expandTaskDates(in.RepeatRule, in.RepeatConfig, in.StartDate, in.EndDate, in.RepeatEndCount)
 	if err != nil {
 		return nil, err
 	}
@@ -42,20 +45,24 @@ func (s *sTask) CreateTask(ctx context.Context, in v1.TaskCreateReq) (*v1.TaskCr
 			requirePhoto = 1
 		}
 		taskId, err := tx.Model(consts.TaskDefinitionTable).Ctx(ctx).Data(map[string]any{
-			"circle_id":       in.CircleId,
-			"creator_user_id": userId,
-			"title":           in.Title,
-			"notes":           in.Notes,
-			"icon":            in.Icon,
-			"tag_id":          in.TagId,
-			"reward_stars":    in.RewardStars,
-			"penalty_stars":   in.PenaltyStars,
-			"repeat_rule":     utils.DefaultString(in.RepeatRule, consts.TaskRepeatRuleNone),
-			"repeat_config":   in.RepeatConfig,
-			"time_limit":      utils.DefaultString(in.TimeLimit, consts.TaskTimeLimitAllDayMode),
-			"reminder_config": in.ReminderConfig,
-			"require_photo":   requirePhoto,
-			"status":          1,
+			"circle_id":        in.CircleId,
+			"creator_user_id":  userId,
+			"title":            in.Title,
+			"notes":            in.Notes,
+			"icon":             in.Icon,
+			"tag_id":           in.TagId,
+			"reward_stars":     in.RewardStars,
+			"penalty_stars":    in.PenaltyStars,
+			"penalty_enabled":  penaltyEnabledInt(in.PenaltyEnabled),
+			"repeat_rule":      utils.DefaultString(in.RepeatRule, consts.TaskRepeatRuleNone),
+			"repeat_config":    in.RepeatConfig,
+			"repeat_end_count": in.RepeatEndCount,
+			"time_limit":       utils.DefaultString(in.TimeLimit, consts.TaskTimeLimitAllDayMode),
+			"time_limit_time":  strings.TrimSpace(in.TimeLimitTime),
+			"deadline_at":      in.DeadlineAt,
+			"reminder_config":  in.ReminderConfig,
+			"require_photo":    requirePhoto,
+			"status":           1,
 		}).InsertAndGetId()
 		if err != nil {
 			return err
@@ -92,10 +99,60 @@ func (s *sTask) CreateTask(ctx context.Context, in v1.TaskCreateReq) (*v1.TaskCr
 				}
 			}
 		}
+		// 通知被分配的新任务成员（排除创建者本人）。
+		creatorId, err := currentUserId(ctx)
+		if err != nil {
+			return err
+		}
+		for _, assignedMemberId := range in.MemberIds {
+			assigned, err := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
+				Where("id", assignedMemberId).Fields("user_id").One()
+			if err != nil {
+				return err
+			}
+			assignedUserId := assigned["user_id"].Uint64()
+			if assignedUserId == 0 || assignedUserId == creatorId {
+				continue
+			}
+			if err = insertNotification(ctx, tx, assignedUserId, in.CircleId,
+				commoni18n.T(ctx, "new task notice"),
+				commoni18n.Tf(ctx, "a new task was added: %s", in.Title),
+				consts.TaskNotifyTaskAdded, utils.Uint64String(uint64(taskId))); err != nil {
+				return err
+			}
+		}
 		out = &v1.TaskCreateOutput{TaskId: uint64(taskId)}
 		return nil
 	})
 	return out, err
+}
+
+// penaltyEnabledInt 把惩罚开关转换为数据库的 0/1。
+func penaltyEnabledInt(enabled bool) int {
+	if enabled {
+		return 1
+	}
+	return 0
+}
+
+// validateTaskTimeLimit 校验时间限制配置：custom 模式必须提供合法的 HH:mm 截止时间点。
+func validateTaskTimeLimit(timeLimit, timeLimitTime string, deadlineAt int64) error {
+	// deadlineAt 必须是秒级时间戳（0 表示未设置）；毫秒等非法值直接拒绝。
+	if !utils.IsUnixSeconds(deadlineAt) {
+		return gerror.NewCode(gcode.CodeInvalidParameter, "deadlineAt must be Unix seconds")
+	}
+	if strings.TrimSpace(timeLimit) == consts.TaskTimeLimitCustomMode && deadlineAt <= 0 {
+		return gerror.NewCode(gcode.CodeInvalidParameter, "deadlineAt is required for custom time limit")
+	}
+	return utils.ValidateClockTime(timeLimitTime)
+}
+
+// requirePhotoInt 把布尔值转换为数据库的 0/1。
+func requirePhotoInt(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
 }
 
 // UpdateTask 更新任务配置并重建成员分配。
@@ -105,7 +162,7 @@ func (s *sTask) UpdateTask(ctx context.Context, in v1.TaskUpdateReq) (*v1.TaskUp
 		return nil, err
 	}
 	task, err := utils.TaskDB(ctx).Model(consts.TaskDefinitionTable).Ctx(ctx).
-		Where("id", in.TaskId).Where("status", 1).WhereNull("deleted_at").One()
+		Where("id", in.TaskId).Where("status", 1).Where("deleted_at", 0).One()
 	if err != nil {
 		return nil, err
 	}
@@ -118,13 +175,23 @@ func (s *sTask) UpdateTask(ctx context.Context, in v1.TaskUpdateReq) (*v1.TaskUp
 		}
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle manager role required")
 	}
+	if err = validateTaskTimeLimit(in.TimeLimit, in.TimeLimitTime, in.DeadlineAt); err != nil {
+		return nil, err
+	}
 	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		if _, err := tx.Model(consts.TaskDefinitionTable).Ctx(ctx).Where("id", in.TaskId).Data(map[string]any{
-			"title":         in.Title,
-			"notes":         in.Notes,
-			"reward_stars":  in.RewardStars,
-			"repeat_rule":   utils.DefaultString(in.RepeatRule, consts.TaskRepeatRuleNone),
-			"repeat_config": in.RepeatConfig,
+			"title":            in.Title,
+			"notes":            in.Notes,
+			"reward_stars":     in.RewardStars,
+			"repeat_rule":      utils.DefaultString(in.RepeatRule, consts.TaskRepeatRuleNone),
+			"repeat_config":    in.RepeatConfig,
+			"repeat_end_count": in.RepeatEndCount,
+			"penalty_stars":    in.PenaltyStars,
+			"penalty_enabled":  penaltyEnabledInt(in.PenaltyEnabled),
+			"time_limit":       utils.DefaultString(in.TimeLimit, consts.TaskTimeLimitAllDayMode),
+			"time_limit_time":  strings.TrimSpace(in.TimeLimitTime),
+			"deadline_at":      in.DeadlineAt,
+			"require_photo":    requirePhotoInt(in.RequirePhoto),
 		}).Update(); err != nil {
 			return err
 		}
@@ -159,10 +226,20 @@ func (s *sTask) ListTasks(ctx context.Context, in v1.TaskListReq) (*v1.TaskListO
 		}
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "not a member of this circle")
 	}
+	// 成员筛选必须属于本圈子，防止跨圈子误查。
+	if in.MemberId > 0 {
+		count, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable).Ctx(ctx).
+			Where("id", in.MemberId).Where("circle_id", in.CircleId).Where("status", 1).Count()
+		if err != nil {
+			return nil, err
+		}
+		if count == 0 {
+			return nil, gerror.NewCode(gcode.CodeInvalidParameter, "member not found in circle")
+		}
+	}
 	model := utils.TaskDB(ctx).Model(consts.TaskOccurrenceTable+" o").Ctx(ctx).
 		LeftJoin(consts.TaskDefinitionTable+" t", "t.id = o.task_id").
-		LeftJoin(consts.TaskTagTable+" g", "g.id = t.tag_id AND g.deleted_at IS NULL").
-		Fields("t.id AS task_id,o.id AS occurrence_id,o.member_id,t.title,t.icon,t.tag_id,g.name AS tag_name,g.color AS tag_color,g.icon AS tag_icon,o.due_date,o.status,t.reward_stars,t.require_photo").
+		Fields("t.id AS task_id,o.id AS occurrence_id,o.member_id,t.title,t.icon,t.tag_id,o.due_date,t.time_limit_time,t.deadline_at,t.penalty_stars,t.penalty_enabled,t.repeat_end_count,o.penalty_applied,o.status,t.reward_stars,t.require_photo,t.repeat_rule,t.reminder_config,t.time_limit,t.notes").
 		Where("t.circle_id", in.CircleId).
 		Where("t.status", 1)
 	if in.MemberId > 0 {
@@ -191,22 +268,57 @@ func (s *sTask) ListTasks(ctx context.Context, in v1.TaskListReq) (*v1.TaskListO
 	if err != nil {
 		return nil, err
 	}
+	// 批量补齐标签展示信息，避免 LEFT JOIN tag 在无标签任务上被 ORM 过滤。
+	tagIds := make([]uint64, 0)
+	for _, record := range records {
+		if id := record["tag_id"].Uint64(); id > 0 {
+			tagIds = append(tagIds, id)
+		}
+	}
+	tagInfo := map[uint64]gdb.Record{}
+	if len(tagIds) > 0 {
+		tagRows, err := utils.TaskDB(ctx).Model(consts.TaskTagTable).Ctx(ctx).
+			WhereIn("id", tagIds).Where("deleted_at", 0).Fields("id,name,color,icon").All()
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range tagRows {
+			tagInfo[row["id"].Uint64()] = row
+		}
+	}
 	items := make([]v1.TaskListItem, 0, len(records))
 	for _, record := range records {
+		tagId := record["tag_id"].Uint64()
+		tagName, tagColor, tagIcon := "", "", ""
+		if tag := tagInfo[tagId]; tag != nil {
+			tagName = tag["name"].String()
+			tagColor = tag["color"].String()
+			tagIcon = tag["icon"].String()
+		}
 		items = append(items, v1.TaskListItem{
-			TaskId:       record["task_id"].Uint64(),
-			OccurrenceId: record["occurrence_id"].Uint64(),
-			MemberId:     record["member_id"].Uint64(),
-			Title:        record["title"].String(),
-			Icon:         record["icon"].String(),
-			TagId:        record["tag_id"].Uint64(),
-			TagName:      record["tag_name"].String(),
-			TagColor:     record["tag_color"].String(),
-			TagIcon:      record["tag_icon"].String(),
-			DueDate:      record["due_date"].String(),
-			Status:       record["status"].String(),
-			RewardStars:  record["reward_stars"].Int(),
-			RequirePhoto: record["require_photo"].Int() == 1,
+			TaskId:         record["task_id"].Uint64(),
+			OccurrenceId:   record["occurrence_id"].Uint64(),
+			MemberId:       record["member_id"].Uint64(),
+			Title:          record["title"].String(),
+			Icon:           record["icon"].String(),
+			TagId:          record["tag_id"].Uint64(),
+			TagName:        tagName,
+			TagColor:       tagColor,
+			TagIcon:        tagIcon,
+			DueDate:        record["due_date"].String(),
+			TimeLimitTime:  record["time_limit_time"].String(),
+			DeadlineAt:     record["deadline_at"].Int64(),
+			PenaltyStars:   record["penalty_stars"].Int(),
+			PenaltyEnabled: record["penalty_enabled"].Int() == 1,
+			PenaltyApplied: record["penalty_applied"].Int() == 1,
+			RepeatEndCount: record["repeat_end_count"].Int(),
+			Status:         record["status"].String(),
+			RewardStars:    record["reward_stars"].Int(),
+			RequirePhoto:   record["require_photo"].Int() == 1,
+			HasRepeat:      strings.TrimSpace(record["repeat_rule"].String()) != consts.TaskRepeatRuleNone,
+			HasReminder:    strings.TrimSpace(record["reminder_config"].String()) != "" || record["time_limit"].String() == consts.TaskTimeLimitCustomMode,
+			HasPhoto:       record["require_photo"].Int() == 1,
+			HasNotes:       strings.TrimSpace(record["notes"].String()) != "",
 		})
 	}
 	return &v1.TaskListOutput{List: items}, nil
@@ -227,6 +339,10 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 		if occurrence["status"].String() != consts.TaskOccurrencePending {
 			return gerror.NewCode(gcode.CodeInvalidParameter, "task occurrence is not pending")
 		}
+		// 限时任务超时后已扣惩罚，按产品规则不可补做。
+		if occurrence["penalty_applied"].Int() == 1 {
+			return gerror.NewCode(gcode.CodeInvalidParameter, "overdue task cannot be completed")
+		}
 		definition, err := tx.Model(consts.TaskDefinitionTable).Ctx(ctx).
 			Where("id", occurrence["task_id"]).One()
 		if err != nil {
@@ -237,6 +353,14 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 		}
 		if definition["require_photo"].Int() == 1 && strings.TrimSpace(in.PhotoAssetId) == "" {
 			return gerror.NewCode(gcode.CodeInvalidParameter, "photo proof is required")
+		}
+		// 校验照片凭证归属，防止引用其他成员的文件。
+		completeUserId, err := currentUserId(ctx)
+		if err != nil {
+			return err
+		}
+		if err = validatePhotoAsset(ctx, in.PhotoAssetId, completeUserId, occurrence["member_id"].Uint64(), consts.TaskUploadUsageTaskPhoto); err != nil {
+			return err
 		}
 		result, err := tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).
 			Where("id", in.OccurrenceId).Where("status", consts.TaskOccurrencePending).
@@ -257,7 +381,7 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 			"member_id":      memberId,
 			"photo_asset_id": in.PhotoAssetId,
 			"note":           in.Note,
-			"completed_at":   utils.NowUTC(),
+			"completed_at":   utils.NowUnix(),
 		}).Insert(); err != nil {
 			return err
 		}
@@ -269,6 +393,22 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 			if err != nil {
 				return err
 			}
+		}
+		// 通知管理员：成员完成任务。
+		memberRecord, err := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
+			Where("id", memberId).Fields("display_name").One()
+		if err != nil {
+			return err
+		}
+		actorName := memberRecord["display_name"].String()
+		if actorName == "" {
+			actorName = "Member"
+		}
+		if err = s.notifyCircleManagers(ctx, tx, definition["circle_id"].Uint64(),
+			commoni18n.Tf(ctx, "task completed notice: %s", actorName),
+			commoni18n.Tf(ctx, "member completed task: %s", definition["title"].String()),
+			consts.TaskNotifyTaskCompleted, utils.Uint64String(in.OccurrenceId)); err != nil {
+			return err
 		}
 		out = &v1.TaskCompleteOutput{OccurrenceId: in.OccurrenceId, StarBalance: balance}
 		return nil
@@ -318,7 +458,7 @@ func (s *sTask) CancelTask(ctx context.Context, in v1.TaskCancelReq) (*v1.TaskCa
 			"occurrence_id": in.OccurrenceId,
 			"member_id":     memberId,
 			"reason":        in.Reason,
-			"cancelled_at":  utils.NowUTC(),
+			"cancelled_at":  utils.NowUnix(),
 		}).Insert(); err != nil {
 			return err
 		}
@@ -331,6 +471,22 @@ func (s *sTask) CancelTask(ctx context.Context, in v1.TaskCancelReq) (*v1.TaskCa
 				return err
 			}
 		}
+		// 通知管理员：成员撤销/重置了任务完成状态。
+		cancelMember, err := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
+			Where("id", memberId).Fields("display_name").One()
+		if err != nil {
+			return err
+		}
+		cancelActorName := cancelMember["display_name"].String()
+		if cancelActorName == "" {
+			cancelActorName = "Member"
+		}
+		if err = s.notifyCircleManagers(ctx, tx, definition["circle_id"].Uint64(),
+			commoni18n.Tf(ctx, "task reset notice: %s", cancelActorName),
+			commoni18n.Tf(ctx, "member reset task: %s", definition["title"].String()),
+			consts.TaskNotifyTaskReset, utils.Uint64String(in.OccurrenceId)); err != nil {
+			return err
+		}
 		out = &v1.TaskCancelOutput{OccurrenceId: in.OccurrenceId, StarBalance: balance}
 		return nil
 	})
@@ -338,7 +494,7 @@ func (s *sTask) CancelTask(ctx context.Context, in v1.TaskCancelReq) (*v1.TaskCa
 }
 
 // expandTaskDates 按重复规则展开任务日期列表。
-func expandTaskDates(repeatRule, repeatConfig, startDate, endDate string) ([]string, error) {
+func expandTaskDates(repeatRule, repeatConfig, startDate, endDate string, repeatEndCount int) ([]string, error) {
 	start := utils.NowUTC().Truncate(24 * time.Hour)
 	if strings.TrimSpace(startDate) != "" {
 		parsed, err := time.ParseInLocation(consts.DateLayout, strings.TrimSpace(startDate), time.Local)
@@ -409,7 +565,7 @@ func expandTaskDates(repeatRule, repeatConfig, startDate, endDate string) ([]str
 		if include {
 			dates = append(dates, day.Format(consts.DateLayout))
 		}
-		if len(dates) >= maxTaskOccurrenceDays {
+		if len(dates) >= maxTaskOccurrenceDays || (repeatEndCount > 0 && len(dates) >= repeatEndCount) {
 			break
 		}
 	}
