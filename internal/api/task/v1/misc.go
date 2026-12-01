@@ -38,22 +38,22 @@ type NotificationReadOutput struct {
 
 // UserSettingOutput 是用户设置业务输出。
 type UserSettingOutput struct {
-	Theme         string `json:"theme" dc:"主题"`
-	Language      string `json:"language" dc:"语言"`
-	WeekStart     string `json:"weekStart" dc:"每周起始日"`
+	Theme         string `json:"theme" dc:"主题：light=浅色、dark=深色、system=跟随系统"`
+	Language      string `json:"language" dc:"语言：zh-CN=简体中文、zh-TW=繁體中文、en=English、ja=日本語、ko=한국어、fr=Français、de=Deutsch、es=Español、pt=Português、it=Italiano、system=跟随系统"`
+	WeekStart     string `json:"weekStart" dc:"每周起始日：monday=周一、sunday=周日"`
 	NotifyEnabled bool   `json:"notifyEnabled" dc:"通知开关"`
 }
 
 // UserSettingUpdateReq 是更新用户设置请求。
 type UserSettingUpdateReq struct {
 	g.Meta        `path:"/settings" method:"put" tags:"任务积分设置" summary:"更新用户设置"`
-	Theme         string `json:"theme" v:"in:,light,dark,system" dc:"主题"`
-	Language      string `json:"language" v:"in:,zh-CN,zh-TW,en,ja,ko,fr,de,es,pt,it,system" dc:"语言，system表示跟随系统"`
-	WeekStart     string `json:"weekStart" v:"in:,monday,sunday" dc:"每周起始日"`
+	Theme         string `json:"theme" v:"in:,light,dark,system" dc:"主题：light=浅色、dark=深色、system=跟随系统；不传不修改"`
+	Language      string `json:"language" v:"in:,zh-CN,zh-TW,en,ja,ko,fr,de,es,pt,it,system" dc:"语言：zh-CN=简体中文、zh-TW=繁體中文、en=English、ja=日本語、ko=한국어、fr=Français、de=Deutsch、es=Español、pt=Português、it=Italiano、system=跟随系统；不传不修改"`
+	WeekStart     string `json:"weekStart" v:"in:,monday,sunday" dc:"每周起始日：monday=周一、sunday=周日；不传不修改"`
 	NotifyEnabled *bool  `json:"notifyEnabled" dc:"通知开关"`
 }
 
 // UserSettingUpdateOutput 是更新设置业务输出。
 type UserSettingUpdateOutput struct {
-	Theme string `json:"theme" dc:"主题"`
+	Theme string `json:"theme" dc:"主题：light=浅色、dark=深色、system=跟随系统"`
 }

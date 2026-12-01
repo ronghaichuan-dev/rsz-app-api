@@ -5,7 +5,7 @@ import "github.com/gogf/gf/v2/frame/g"
 // UserLoginReq 是 task 服务登录请求。
 type UserLoginReq struct {
 	g.Meta        `path:"/task/users/login" method:"post" tags:"任务积分登录" summary:"游客、Google、Apple 或邀请码登录"`
-	LoginType     string `json:"loginType" v:"required|in:guest,google,apple,invite" dc:"登录方式"`
+	LoginType     string `json:"loginType" v:"required|in:guest,google,apple,invite" dc:"登录方式：guest=游客、google=Google、apple=Apple、invite=邀请码"`
 	DeviceId      string `json:"deviceId" dc:"设备编号，游客登录必填"`
 	IdentityToken string `json:"identityToken" dc:"授权身份令牌，Google 和 Apple 登录必填"`
 	InviteCode    string `json:"inviteCode" dc:"邀请码，邀请码登录必填"`

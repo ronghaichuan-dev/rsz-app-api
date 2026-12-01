@@ -38,9 +38,6 @@ type (
 		DeleteCircle(ctx context.Context, in v1.CircleDeleteReq) (*v1.CircleDeleteOutput, error)
 		// LeaveCircle 退出群组，所有者不可直接退出（须先解散）。
 		LeaveCircle(ctx context.Context, in v1.CircleLeaveReq) (*v1.CircleLeaveOutput, error)
-		// GetEnums 返回 task 服务全部业务枚举取值，供前端联调与文档查阅。
-		// 枚举值统一引用 consts 包常量，避免与业务校验脱节。
-		GetEnums(ctx context.Context, in v1.EnumsReq) (*v1.EnumsOutput, error)
 		// Login 根据登录方式完成 task 用户登录。
 		Login(ctx context.Context, in v1.UserLoginReq) (*v1.LoginOutput, error)
 		// ListMembers 查询圈子成员列表。

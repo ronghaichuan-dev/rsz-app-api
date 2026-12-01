@@ -19,10 +19,10 @@ type TaskDetailOutput struct {
 	RewardStars    int      `json:"rewardStars" dc:"完成奖励星星数"`
 	PenaltyStars   int      `json:"penaltyStars" dc:"惩罚星星数"`
 	PenaltyEnabled bool     `json:"penaltyEnabled" dc:"惩罚开关"`
-	RepeatRule     string   `json:"repeatRule" dc:"重复规则"`
+	RepeatRule     string   `json:"repeatRule" dc:"重复规则：none=不重复、day=每天、week=每周、month=每月、year=每年、custom=自定义"`
 	RepeatConfig   string   `json:"repeatConfig" dc:"重复配置JSON"`
 	RepeatEndCount int      `json:"repeatEndCount" dc:"重复按次数结束数量"`
-	TimeLimit      string   `json:"timeLimit" dc:"时间限制类型"`
+	TimeLimit      string   `json:"timeLimit" dc:"时间限制类型：all_day=全天任意时间可完成、custom=自定义截止时间"`
 	TimeLimitTime  string   `json:"timeLimitTime" dc:"截止时间点HH:mm，仅展示用"`
 	DeadlineAt     int64    `json:"deadlineAt" dc:"任务截止绝对时间Unix秒"`
 	ReminderConfig string   `json:"reminderConfig" dc:"提醒配置JSON"`

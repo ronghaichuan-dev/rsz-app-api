@@ -12,7 +12,7 @@ type StarBalanceOutput struct {
 type StarLedgerListReq struct {
 	g.Meta     `path:"/stars/ledger" method:"get" tags:"任务积分星星" summary:"查询星星流水"`
 	MemberId   uint64 `json:"memberId" v:"required|min:1" dc:"成员编号"`
-	ChangeType string `json:"changeType" v:"in:,task_completion,task_cancel,reward_exchange,adjustment,task_penalty,task_reset" dc:"流水类型筛选"`
+	ChangeType string `json:"changeType" v:"in:,task_completion,task_cancel,reward_exchange,adjustment,task_penalty,task_reset" dc:"流水类型筛选，不传返回全部：task_completion=任务完成、task_cancel=任务取消、task_reset=任务重置、reward_exchange=奖励兑换、adjustment=手工调整、task_penalty=超时惩罚"`
 	Limit      int    `json:"limit" v:"min:0|max:200" dc:"每页条数，默认50"`
 }
 
@@ -24,7 +24,7 @@ type StarLedgerListOutput struct {
 // StarLedgerItem 是星星流水项。
 type StarLedgerItem struct {
 	Id           uint64 `json:"id" dc:"流水编号"`
-	ChangeType   string `json:"changeType" dc:"变动类型"`
+	ChangeType   string `json:"changeType" dc:"变动类型：task_completion=任务完成、task_cancel=任务取消、task_reset=任务重置、reward_exchange=奖励兑换、adjustment=手工调整、task_penalty=超时惩罚"`
 	Amount       int    `json:"amount" dc:"变动数量"`
 	BalanceAfter int    `json:"balanceAfter" dc:"变动后余额"`
 	Title        string `json:"title" dc:"流水标题"`
@@ -41,7 +41,7 @@ const StarAdjustDirectionMinus = "minus"
 type StarAdjustReq struct {
 	g.Meta    `path:"/stars/adjust" method:"post" tags:"任务积分星星" summary:"手工调整星星"`
 	MemberId  uint64 `json:"memberId" v:"required|min:1" dc:"成员编号"`
-	Direction string `json:"direction" v:"required|in:plus,minus" dc:"调整方向：plus增加、minus扣减"`
+	Direction string `json:"direction" v:"required|in:plus,minus" dc:"调整方向：plus=增加、minus=扣减；amount只传正数"`
 	Amount    int    `json:"amount" v:"required|min:1|max:10000" dc:"调整数量，只传正数，增减由direction决定"`
 	Reason    string `json:"reason" v:"required|length:1,128" dc:"调整原因"`
 }

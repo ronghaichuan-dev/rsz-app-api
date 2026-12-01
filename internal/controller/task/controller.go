@@ -215,11 +215,6 @@ func (c *Controller) DeleteMember(ctx context.Context, req *v1.MemberDeleteReq) 
 	return service.Task().DeleteMember(ctx, *req)
 }
 
-// GetEnums 处理业务枚举查询请求。
-func (c *Controller) GetEnums(ctx context.Context, req *v1.EnumsReq) (*v1.EnumsOutput, error) {
-	return service.Task().GetEnums(ctx, *req)
-}
-
 // ListTags 处理查询圈子标签列表请求。
 func (c *Controller) ListTags(ctx context.Context, req *v1.TagListReq) (*v1.TagListOutput, error) {
 	return service.Task().ListTags(ctx, *req)

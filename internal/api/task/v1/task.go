@@ -14,10 +14,10 @@ type TaskCreateReq struct {
 	PenaltyStars   int      `json:"penaltyStars" v:"min:0" dc:"未完成惩罚星星数"`
 	PenaltyEnabled bool     `json:"penaltyEnabled" dc:"惩罚开关，false时超时不扣惩罚星"`
 	MemberIds      []uint64 `json:"memberIds" dc:"指派成员编号列表"`
-	RepeatRule     string   `json:"repeatRule" v:"in:none,day,week,month,year,custom" dc:"重复规则"`
+	RepeatRule     string   `json:"repeatRule" v:"in:none,day,week,month,year,custom" dc:"重复规则：none=不重复、day=每天、week=每周、month=每月、year=每年、custom=自定义"`
 	RepeatConfig   string   `json:"repeatConfig" dc:"重复配置，JSON格式"`
 	RepeatEndCount int      `json:"repeatEndCount" v:"min:0|max:365" dc:"重复按次数结束，0表示仅按结束日期"`
-	TimeLimit      string   `json:"timeLimit" v:"in:all_day,custom" dc:"时间限制"`
+	TimeLimit      string   `json:"timeLimit" v:"in:all_day,custom" dc:"时间限制：all_day=全天任意时间可完成、custom=自定义截止时间(需传deadlineAt)"`
 	TimeLimitTime  string   `json:"timeLimitTime" v:"length:0,5" dc:"截止时间点HH:mm，仅展示用"`
 	DeadlineAt     int64    `json:"deadlineAt" v:"between:0,9999999999#deadlineAt must be Unix seconds" dc:"任务截止绝对时间Unix秒，timeLimit=custom时必传"`
 	ReminderConfig string   `json:"reminderConfig" dc:"提醒配置，JSON格式"`
@@ -40,12 +40,12 @@ type TaskUpdateReq struct {
 	RewardStars    int      `json:"rewardStars" v:"min:0" dc:"完成奖励星星数"`
 	PenaltyStars   int      `json:"penaltyStars" v:"min:0" dc:"未完成惩罚星星数"`
 	PenaltyEnabled bool     `json:"penaltyEnabled" dc:"惩罚开关，false时超时不扣惩罚星"`
-	TimeLimit      string   `json:"timeLimit" v:"in:all_day,custom" dc:"时间限制"`
+	TimeLimit      string   `json:"timeLimit" v:"in:all_day,custom" dc:"时间限制：all_day=全天任意时间可完成、custom=自定义截止时间(需传deadlineAt)"`
 	TimeLimitTime  string   `json:"timeLimitTime" v:"length:0,5" dc:"截止时间点HH:mm，仅展示用"`
 	DeadlineAt     int64    `json:"deadlineAt" v:"between:0,9999999999#deadlineAt must be Unix seconds" dc:"任务截止绝对时间Unix秒，timeLimit=custom时必传"`
 	RequirePhoto   bool     `json:"requirePhoto" dc:"是否需要照片凭证"`
 	MemberIds      []uint64 `json:"memberIds" dc:"指派成员编号列表"`
-	RepeatRule     string   `json:"repeatRule" v:"in:none,day,week,month,year,custom" dc:"重复规则"`
+	RepeatRule     string   `json:"repeatRule" v:"in:none,day,week,month,year,custom" dc:"重复规则：none=不重复、day=每天、week=每周、month=每月、year=每年、custom=自定义"`
 	RepeatConfig   string   `json:"repeatConfig" dc:"重复配置，JSON格式"`
 	RepeatEndCount int      `json:"repeatEndCount" v:"min:0|max:365" dc:"重复按次数结束，0表示仅按结束日期"`
 	StartDate      string   `json:"startDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"开始日期"`
@@ -64,7 +64,7 @@ type TaskListReq struct {
 	MemberId  uint64 `json:"memberId" dc:"成员编号筛选"`
 	TagId     uint64 `json:"tagId" dc:"标签编号筛选"`
 	Date      string `json:"date" v:"date-ymd#date must be yyyy-MM-dd" dc:"日期，yyyy-MM-dd"`
-	Status    string `json:"status" v:"in:pending,completed,cancelled" dc:"状态筛选"`
+	Status    string `json:"status" v:"in:pending,completed,cancelled" dc:"状态筛选：pending=待完成、completed=已完成、cancelled=已取消"`
 	StartDate string `json:"startDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"起始日期"`
 	EndDate   string `json:"endDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期"`
 	Limit     int    `json:"limit" v:"min:0|max:200" dc:"每页条数，默认50"`
@@ -93,7 +93,7 @@ type TaskListItem struct {
 	PenaltyEnabled bool   `json:"penaltyEnabled" dc:"惩罚开关"`
 	PenaltyApplied bool   `json:"penaltyApplied" dc:"是否已扣惩罚星"`
 	RepeatEndCount int    `json:"repeatEndCount" dc:"重复按次数结束数量，0表示不限制"`
-	Status         string `json:"status" dc:"状态"`
+	Status         string `json:"status" dc:"状态：pending=待完成、completed=已完成、cancelled=已取消"`
 	RewardStars    int    `json:"rewardStars" dc:"奖励星星数"`
 	RequirePhoto   bool   `json:"requirePhoto" dc:"是否需要照片"`
 	HasRepeat      bool   `json:"hasRepeat" dc:"是否有重复规则"`
