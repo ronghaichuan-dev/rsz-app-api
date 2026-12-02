@@ -185,6 +185,11 @@ func (c *Controller) DeleteAccount(ctx context.Context, req *v1.AccountDeleteReq
 	return service.Task().DeleteAccount(ctx, *req)
 }
 
+// GetStsToken 处理获取 OSS 上传临时凭证请求。
+func (c *Controller) GetStsToken(ctx context.Context, req *v1.StsTokenReq) (*v1.StsTokenOutput, error) {
+	return service.Task().GetStsToken(ctx, *req)
+}
+
 // RegisterFile 处理上传文件登记请求。
 func (c *Controller) RegisterFile(ctx context.Context, req *v1.FileRegisterReq) (*v1.FileRegisterOutput, error) {
 	return service.Task().RegisterFile(ctx, *req)
