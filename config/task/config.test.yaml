@@ -5,6 +5,8 @@ server:
 
 logger:
   level: "all"
+  path: "logs/task"
+  file: "task-{Y-m-d}.log"
   stdout: true
 
 app:

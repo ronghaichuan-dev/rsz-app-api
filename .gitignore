@@ -3,3 +3,4 @@ resource/
 config/*/config.dev.yaml
 backend-contract
 .workbuddy/
+logs/
