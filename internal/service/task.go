@@ -90,7 +90,8 @@ type (
 		ListStarLedger(ctx context.Context, in v1.StarLedgerListReq) (*v1.StarLedgerListOutput, error)
 		// AdjustStars 手工调整星星余额，在事务内写流水并更新余额投影。
 		AdjustStars(ctx context.Context, in v1.StarAdjustReq) (*v1.StarAdjustOutput, error)
-		// GetStarRanking 查询星星排行榜，支持圈子筛选与分页。
+		// GetStarRanking 查询星星排行榜。circleId 为 0 时不限制圈子，返回所有有效成员的总榜。
+		// 排序下推到数据库，按余额降序、余额相同按成员编号升序，保证分页间名次稳定。
 		GetStarRanking(ctx context.Context, in v1.StarRankingReq) (*v1.StarRankingOutput, error)
 		// ListTags 查询圈子的标签列表（不含已删除）。
 		ListTags(ctx context.Context, in v1.TagListReq) (*v1.TagListOutput, error)

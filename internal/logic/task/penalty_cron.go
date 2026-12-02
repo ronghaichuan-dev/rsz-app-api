@@ -98,7 +98,7 @@ func (s *sTask) NotifyDueSoonTasks(ctx context.Context) error {
 		err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 			return s.notifyCircleManagers(ctx, tx, record["circle_id"].Uint64(),
 				commoni18n.T(ctx, "task due soon notice"),
-				commoni18n.Tf(ctx, "task is due soon: %s", record["title"].String()),
+				commoni18n.Tf(ctx, "task is due soon", record["title"].String()),
 				consts.TaskNotifyTaskDueSoon, utils.Uint64String(occurrenceId))
 		})
 		if err != nil {

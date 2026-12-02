@@ -78,7 +78,7 @@ func (s *sTask) ResetTask(ctx context.Context, in v1.TaskResetReq) (*v1.TaskRese
 			reward := definition["reward_stars"].Int()
 			if completionCount > 0 && reward > 0 {
 				balance, err = changeStarBalance(ctx, tx, memberId, -reward, consts.TaskLedgerTaskReset,
-					commoni18n.Tf(ctx, "reset task: %s", definition["title"].String()), utils.Uint64String(in.OccurrenceId))
+					commoni18n.Tf(ctx, "reset task", definition["title"].String()), utils.Uint64String(in.OccurrenceId))
 				if err != nil {
 					return err
 				}
@@ -103,7 +103,7 @@ func (s *sTask) ResetTask(ctx context.Context, in v1.TaskResetReq) (*v1.TaskRese
 		if assignedUserId > 0 && assignedUserId != userId {
 			if err = insertNotification(ctx, tx, assignedUserId, circleId,
 				commoni18n.T(ctx, "task reset notice"),
-				commoni18n.Tf(ctx, "task has been reset: %s", definition["title"].String()),
+				commoni18n.Tf(ctx, "task has been reset", definition["title"].String()),
 				consts.TaskNotifyTaskResetByManager, utils.Uint64String(in.OccurrenceId)); err != nil {
 				return err
 			}

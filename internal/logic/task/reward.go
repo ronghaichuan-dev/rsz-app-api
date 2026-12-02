@@ -80,7 +80,7 @@ func (s *sTask) CreateReward(ctx context.Context, in v1.RewardCreateReq) (*v1.Re
 			}
 			if err = insertNotification(ctx, tx, assignedUserId, in.CircleId,
 				commoni18n.T(ctx, "new reward notice"),
-				commoni18n.Tf(ctx, "a new reward was added: %s", in.Name),
+				commoni18n.Tf(ctx, "a new reward was added", in.Name),
 				consts.TaskNotifyRewardAdded, utils.Uint64String(uint64(rewardId))); err != nil {
 				return err
 			}
@@ -184,13 +184,13 @@ func (s *sTask) RedeemReward(ctx context.Context, in v1.RewardRedeemReq) (*v1.Re
 			return err
 		}
 		balance, err := changeStarBalanceWithFloor(ctx, tx, in.MemberId, -cost, consts.TaskLedgerRewardExchange,
-			commoni18n.Tf(ctx, "redeem reward: %s", reward["name"].String()), utils.Uint64String(uint64(exchangeId)), 0)
+			commoni18n.Tf(ctx, "redeem reward", reward["name"].String()), utils.Uint64String(uint64(exchangeId)), 0)
 		if err != nil {
 			return err
 		}
 		if err = s.notifyCircleManagers(ctx, tx, reward["circle_id"].Uint64(),
 			commoni18n.T(ctx, "reward redemption notice"),
-			commoni18n.Tf(ctx, "member requested redemption: %s", reward["name"].String()),
+			commoni18n.Tf(ctx, "member requested redemption", reward["name"].String()),
 			consts.TaskNotifyRewardExchanged, utils.Uint64String(uint64(exchangeId))); err != nil {
 			return err
 		}
@@ -281,7 +281,7 @@ func (s *sTask) HandleExchange(ctx context.Context, in v1.ExchangeHandleReq) (*v
 		if in.Status == consts.TaskExchangeCancelled {
 			if _, err = changeStarBalance(ctx, tx, exchange["member_id"].Uint64(),
 				exchange["cost_stars"].Int(), consts.TaskLedgerAdjustment,
-				commoni18n.Tf(ctx, "revert redemption: %s", reward["name"].String()), utils.Uint64String(in.ExchangeId)); err != nil {
+				commoni18n.Tf(ctx, "revert redemption", reward["name"].String()), utils.Uint64String(in.ExchangeId)); err != nil {
 				return err
 			}
 		}

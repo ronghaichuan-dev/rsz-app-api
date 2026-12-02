@@ -116,7 +116,7 @@ func (s *sTask) CreateTask(ctx context.Context, in v1.TaskCreateReq) (*v1.TaskCr
 			}
 			if err = insertNotification(ctx, tx, assignedUserId, in.CircleId,
 				commoni18n.T(ctx, "new task notice"),
-				commoni18n.Tf(ctx, "a new task was added: %s", in.Title),
+				commoni18n.Tf(ctx, "a new task was added", in.Title),
 				consts.TaskNotifyTaskAdded, utils.Uint64String(uint64(taskId))); err != nil {
 				return err
 			}
@@ -389,7 +389,7 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 		balance := 0
 		if reward > 0 {
 			balance, err = changeStarBalance(ctx, tx, memberId, reward, consts.TaskLedgerTaskCompletion,
-				commoni18n.Tf(ctx, "complete task: %s", definition["title"].String()), utils.Uint64String(in.OccurrenceId))
+				commoni18n.Tf(ctx, "complete task", definition["title"].String()), utils.Uint64String(in.OccurrenceId))
 			if err != nil {
 				return err
 			}
@@ -405,8 +405,8 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 			actorName = "Member"
 		}
 		if err = s.notifyCircleManagers(ctx, tx, definition["circle_id"].Uint64(),
-			commoni18n.Tf(ctx, "task completed notice: %s", actorName),
-			commoni18n.Tf(ctx, "member completed task: %s", definition["title"].String()),
+			commoni18n.Tf(ctx, "task completed notice", actorName),
+			commoni18n.Tf(ctx, "member completed task", actorName, definition["title"].String()),
 			consts.TaskNotifyTaskCompleted, utils.Uint64String(in.OccurrenceId)); err != nil {
 			return err
 		}
@@ -466,7 +466,7 @@ func (s *sTask) CancelTask(ctx context.Context, in v1.TaskCancelReq) (*v1.TaskCa
 		balance := 0
 		if reward > 0 {
 			balance, err = changeStarBalance(ctx, tx, memberId, -reward, consts.TaskLedgerTaskCancel,
-				commoni18n.Tf(ctx, "cancel task: %s", definition["title"].String()), utils.Uint64String(in.OccurrenceId))
+				commoni18n.Tf(ctx, "cancel task", definition["title"].String()), utils.Uint64String(in.OccurrenceId))
 			if err != nil {
 				return err
 			}
@@ -482,8 +482,8 @@ func (s *sTask) CancelTask(ctx context.Context, in v1.TaskCancelReq) (*v1.TaskCa
 			cancelActorName = "Member"
 		}
 		if err = s.notifyCircleManagers(ctx, tx, definition["circle_id"].Uint64(),
-			commoni18n.Tf(ctx, "task reset notice: %s", cancelActorName),
-			commoni18n.Tf(ctx, "member reset task: %s", definition["title"].String()),
+			commoni18n.Tf(ctx, "task reset notice content", cancelActorName),
+			commoni18n.Tf(ctx, "member reset task", cancelActorName, definition["title"].String()),
 			consts.TaskNotifyTaskReset, utils.Uint64String(in.OccurrenceId)); err != nil {
 			return err
 		}
