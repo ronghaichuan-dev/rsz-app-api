@@ -1,6 +1,23 @@
 package v1
 
-import "github.com/gogf/gf/v2/frame/g"
+import (
+	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/net/ghttp"
+)
+
+// FileUploadReq 是后端代理上传图片的请求（multipart/form-data）。
+type FileUploadReq struct {
+	g.Meta    `path:"/files/upload" method:"post" mime:"multipart/form-data" tags:"任务积分文件" summary:"上传图片（后端代理OSS）"`
+	File      *ghttp.UploadFile `json:"file" type:"file" dc:"图片文件，字段名file，仅jpeg/png/webp/heic/heif，上限10MB"`
+	UsageType string            `json:"usageType" v:"required|in:avatar,task_photo,reward" dc:"用途：avatar头像/task_photo任务照片/reward奖励照片"`
+	MemberId  uint64            `json:"memberId" dc:"关联圈内成员编号，0表示不关联"`
+}
+
+// FileUploadOutput 是上传图片的业务输出。
+type FileUploadOutput struct {
+	FileId  string `json:"fileId" dc:"文件编号，作为photoAssetId使用；字符串类型，前端勿转成number"`
+	FileUrl string `json:"fileUrl" dc:"图片可访问地址"`
+}
 
 // StsTokenReq 是获取 OSS 上传临时凭证的请求。
 type StsTokenReq struct {

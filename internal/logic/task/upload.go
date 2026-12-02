@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/errors/gerror"
@@ -16,6 +17,64 @@ import (
 
 const maxUploadFileSize = 10 * 1024 * 1024 // 10MB
 
+// checkMemberAccess 校验关联成员必须属于当前用户已选择的圈子。
+func checkMemberAccess(ctx context.Context, userId, memberId uint64) error {
+	if memberId == 0 {
+		return nil
+	}
+	count, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
+		LeftJoin(consts.TaskCircleSelectionTable+" s", "s.circle_id = m.circle_id").
+		Where("m.id", memberId).
+		Where("m.status", 1).
+		Where("s.user_id", userId).Count()
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return gerror.NewCode(gcode.CodeNotAuthorized, "member is not in your current circle")
+	}
+	return nil
+}
+
+// checkUploadQuota 校验用户当日上传次数是否超限（按 UTC 自然日统计已登记文件数）。
+func checkUploadQuota(ctx context.Context, userId uint64) error {
+	quota := utils.GetUploadQuotaConfig(ctx)
+	if !quota.Enabled || quota.Max <= 0 {
+		return nil
+	}
+	now := utils.NowUTC()
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC).Unix()
+	dayEnd := dayStart + 24*60*60
+	count, err := utils.TaskDB(ctx).Model(consts.TaskUploadFileTable).Ctx(ctx).
+		Where("uploader_user_id", userId).
+		WhereGTE("created_at", dayStart).
+		WhereLT("created_at", dayEnd).Count()
+	if err != nil {
+		return err
+	}
+	if uploadQuotaExceeded(int(count), quota.Max) {
+		return gerror.NewCode(gcode.CodeInvalidParameter, "daily upload limit exceeded")
+	}
+	return nil
+}
+
+// saveUploadRecord 登记上传文件元数据，返回文件编号。
+func saveUploadRecord(ctx context.Context, userId, memberId uint64, usageType, fileUrl, fileName, contentType string, fileSize uint64) (uint64, error) {
+	id, err := utils.TaskDB(ctx).Model(consts.TaskUploadFileTable).Ctx(ctx).Data(map[string]any{
+		"uploader_user_id": userId,
+		"member_id":        memberId,
+		"usage_type":       usageType,
+		"file_url":         fileUrl,
+		"file_name":        fileName,
+		"content_type":     contentType,
+		"file_size":        fileSize,
+	}).InsertAndGetId()
+	if err != nil {
+		return 0, err
+	}
+	return uint64(id), nil
+}
+
 // RegisterFile 登记客户端已直传到对象存储的文件元数据。
 // 后端只存元数据，不承载文件二进制流量；归属上传者本人，可选关联其所在圈子的成员。
 func (s *sTask) RegisterFile(ctx context.Context, in v1.FileRegisterReq) (*v1.FileRegisterOutput, error) {
@@ -26,33 +85,27 @@ func (s *sTask) RegisterFile(ctx context.Context, in v1.FileRegisterReq) (*v1.Fi
 	if err = validateUploadFile(in); err != nil {
 		return nil, err
 	}
-	if in.MemberId > 0 {
-		// 关联成员必须属于当前用户已选择的圈子，防止把文件挂到他人成员上。
-		count, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
-			LeftJoin(consts.TaskCircleSelectionTable+" s", "s.circle_id = m.circle_id").
-			Where("m.id", in.MemberId).
-			Where("m.status", 1).
-			Where("s.user_id", userId).Count()
-		if err != nil {
-			return nil, err
-		}
-		if count == 0 {
-			return nil, gerror.NewCode(gcode.CodeNotAuthorized, "member is not in your current circle")
-		}
+	if err = checkMemberAccess(ctx, userId, in.MemberId); err != nil {
+		return nil, err
 	}
-	id, err := utils.TaskDB(ctx).Model(consts.TaskUploadFileTable).Ctx(ctx).Data(map[string]any{
-		"uploader_user_id": userId,
-		"member_id":        in.MemberId,
-		"usage_type":       strings.TrimSpace(in.UsageType),
-		"file_url":         strings.TrimSpace(in.FileUrl),
-		"file_name":        strings.TrimSpace(in.FileName),
-		"content_type":     strings.TrimSpace(in.ContentType),
-		"file_size":        in.FileSize,
-	}).InsertAndGetId()
+	if err = checkUploadQuota(ctx, userId); err != nil {
+		return nil, err
+	}
+	id, err := saveUploadRecord(ctx, userId, in.MemberId,
+		strings.TrimSpace(in.UsageType), strings.TrimSpace(in.FileUrl),
+		strings.TrimSpace(in.FileName), strings.TrimSpace(in.ContentType), in.FileSize)
 	if err != nil {
 		return nil, err
 	}
-	return &v1.FileRegisterOutput{FileId: utils.Uint64String(uint64(id))}, nil
+	return &v1.FileRegisterOutput{FileId: utils.Uint64String(id)}, nil
+}
+
+// uploadQuotaExceeded 判断当日上传数是否已达上限；max<=0 表示不限制。
+func uploadQuotaExceeded(count, max int) bool {
+	if max <= 0 {
+		return false
+	}
+	return count >= max
 }
 
 // resolveUploadedFileUrl 把文件编号解析为真实 URL；编号不存在时返回原值，

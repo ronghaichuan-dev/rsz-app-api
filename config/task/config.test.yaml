@@ -38,6 +38,9 @@ features:
   quotaEnabled: false
   maxCirclesPerUser: 1
   maxMembersPerCircle: 1
+  # 用户每日上传次数限制：默认开启，每用户每 UTC 自然日最多 100 次；设为 0 表示不限制
+  uploadLimitEnabled: true
+  maxUploadsPerUserPerDay: 100
 
 
 # 阿里云国际版 OSS 配置（STS 临时凭证直传；密钥留空时接口返回未配置错误）

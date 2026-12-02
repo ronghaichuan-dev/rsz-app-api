@@ -77,6 +77,20 @@ func GetTaskQuotaConfig(ctx context.Context) TaskQuotaConfig {
 	}
 }
 
+// UploadQuotaConfig 描述用户每日上传次数限制。
+type UploadQuotaConfig struct {
+	Enabled bool
+	Max     int // <=0 表示不限制
+}
+
+// GetUploadQuotaConfig 从配置读取每日上传次数限制；默认开启、每用户每天 100 次。
+func GetUploadQuotaConfig(ctx context.Context) UploadQuotaConfig {
+	return UploadQuotaConfig{
+		Enabled: g.Cfg().MustGet(ctx, "features.uploadLimitEnabled", true).Bool(),
+		Max:     g.Cfg().MustGet(ctx, "features.maxUploadsPerUserPerDay", 100).Int(),
+	}
+}
+
 // ValidateClockTime 校验 HH:mm 格式的时间点，空值合法（表示不设截止时间）。
 func ValidateClockTime(value string) error {
 	value = strings.TrimSpace(value)
