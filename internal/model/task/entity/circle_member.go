@@ -14,7 +14,7 @@ type CircleMember struct {
 	Gender      string `json:"gender"      orm:"gender"       description:"性别：male男/female女/空未设置"`                 // 性别：male男/female女/空未设置
 	AvatarUrl   string `json:"avatarUrl"   orm:"avatar_url"   description:"圈内头像地址"`                                // 圈内头像地址
 	AvatarStyle string `json:"avatarStyle" orm:"avatar_style" description:"虚拟形象样式"`                                // 虚拟形象样式
-	BindStatus  int    `json:"bindStatus"  orm:"bind_status"  description:"绑定状态：0未绑定/1已绑定"`                        // 绑定状态：0未绑定/1已绑定
+	BindStatus  int    `json:"bindStatus"  orm:"bind_status"  description:"绑定状态：1已绑定/2未绑定"`                        // 绑定状态：1已绑定/2未绑定
 	Status      int    `json:"status"      orm:"status"       description:"状态：1正常/0移除"`                            // 状态：1正常/0移除
 	CreatedAt   int64  `json:"createdAt"   orm:"created_at"   description:"created_at unix秒(UTC)"`                 // created_at unix秒(UTC)
 	UpdatedAt   int64  `json:"updatedAt"   orm:"updated_at"   description:"updated_at unix秒(UTC)"`                 // updated_at unix秒(UTC)

@@ -29,7 +29,7 @@ type CircleMemberColumns struct {
 	Gender      string // 性别：male男/female女/空未设置
 	AvatarUrl   string // 圈内头像地址
 	AvatarStyle string // 虚拟形象样式
-	BindStatus  string // 绑定状态：0未绑定/1已绑定
+	BindStatus  string // 绑定状态：1已绑定/2未绑定
 	Status      string // 状态：1正常/0移除
 	CreatedAt   string // created_at unix秒(UTC)
 	UpdatedAt   string // updated_at unix秒(UTC)

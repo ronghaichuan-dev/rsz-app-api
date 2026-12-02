@@ -19,7 +19,7 @@ type CircleMember struct {
 	Gender      any // 性别：male男/female女/空未设置
 	AvatarUrl   any // 圈内头像地址
 	AvatarStyle any // 虚拟形象样式
-	BindStatus  any // 绑定状态：0未绑定/1已绑定
+	BindStatus  any // 绑定状态：1已绑定/2未绑定
 	Status      any // 状态：1正常/0移除
 	CreatedAt   any // created_at unix秒(UTC)
 	UpdatedAt   any // updated_at unix秒(UTC)

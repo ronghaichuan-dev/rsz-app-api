@@ -32,7 +32,7 @@ type MemberListItem struct {
 	Role        string `json:"role" dc:"角色：owner=所有者、administrator=管理员、member=普通成员"`
 	AvatarUrl   string `json:"avatarUrl" dc:"头像地址"`
 	AvatarStyle string `json:"avatarStyle" dc:"虚拟形象样式"`
-	BindStatus  int    `json:"bindStatus" dc:"绑定状态"`
+	BindStatus  int    `json:"bindStatus" dc:"绑定状态：1=已绑定、2=未绑定"`
 	StarBalance int    `json:"starBalance" dc:"星星余额，无余额记录时为0"`
 }
 

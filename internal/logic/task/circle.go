@@ -210,8 +210,8 @@ func (s *sTask) createCircleMember(ctx context.Context, tx gdb.TX, circleId, use
 			return record["id"].Uint64(), nil
 		}
 	}
-	// bind_status 必须按 user_id 决定：user_id=0 是尚未绑定账号的成员档案，不能标记为已绑定。
-	bindStatus := 0
+	// bind_status 必须按 user_id 决定：1=已绑定账号，2=未绑定（user_id=0 的成员档案）。
+	bindStatus := 2
 	if userId > 0 {
 		bindStatus = 1
 	}
