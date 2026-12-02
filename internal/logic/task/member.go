@@ -15,25 +15,28 @@ import (
 )
 
 // ListMembers 查询圈子成员列表。
-func (s *sTask) ListMembers(ctx context.Context, circleId uint64) (*v1.MemberListOutput, error) {
+func (s *sTask) ListMembers(ctx context.Context, req *v1.MemberListReq) (*v1.MemberListOutput, error) {
 	userId, err := currentUserId(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if ok, err := s.isCircleMember(ctx, circleId, userId); err != nil || !ok {
+	if ok, err := s.isCircleMember(ctx, req.CircleId, userId); err != nil || !ok {
 		if err != nil {
 			return nil, err
 		}
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "not a member of this circle")
 	}
 	// 一次 JOIN 取出余额，避免按成员逐个查询（member_id 在余额表上有唯一索引，不会产生重复行）。
-	records, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
+	model := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
 		LeftJoin(consts.TaskStarBalanceTable+" b", "b.member_id = m.id").
 		Fields("m.id AS member_id,m.display_name,m.gender,m.role,m.avatar_url,m.avatar_style,m.bind_status,COALESCE(b.balance,0) AS star_balance").
-		Where("m.circle_id", circleId).
+		Where("m.circle_id", req.CircleId).
 		Where("m.status", 1).
-		Where("m.deleted_at", 0).
-		OrderAsc("m.id").All()
+		Where("m.deleted_at", 0)
+	if len(req.Role) > 0 {
+		model = model.WhereIn("m.role", req.Role)
+	}
+	records, err := model.OrderAsc("m.id").All()
 	if err != nil {
 		return nil, err
 	}

@@ -11,7 +11,8 @@ type CircleListReq struct {
 // MemberListReq 是成员列表请求。
 type MemberListReq struct {
 	g.Meta   `path:"/circles/{circleId}/members" method:"get" tags:"任务积分成员" summary:"查询成员列表"`
-	CircleId uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
+	CircleId uint64   `json:"circleId" v:"required|min:1" dc:"圈子编号"`
+	Role     []string `json:"role"  dc:"角色筛选：administrator=管理员、member=普通成员；不传返回全部"`
 }
 
 // InvitationPreviewReq 是邀请码预览请求。

@@ -41,8 +41,9 @@ type (
 		// Login 根据登录方式完成 task 用户登录。
 		Login(ctx context.Context, in v1.UserLoginReq) (*v1.LoginOutput, error)
 		// ListMembers 查询圈子成员列表。
-		ListMembers(ctx context.Context, circleId uint64) (*v1.MemberListOutput, error)
-		// GetMemberDetail 查询圈子内成员详情（名称/虚拟形象样式/星星余额/性别）。
+		ListMembers(ctx context.Context, req *v1.MemberListReq) (*v1.MemberListOutput, error)
+		// GetMemberDetail 查询圈子内成员详情，仅圈子有效成员可查看。
+		// 目标成员必须属于该圈子且仍有效，否则返回 404。
 		GetMemberDetail(ctx context.Context, in v1.MemberDetailReq) (*v1.MemberDetailOutput, error)
 		// CreateMember 添加圈子成员，仅管理员或所有者可操作。
 		CreateMember(ctx context.Context, in v1.MemberCreateReq) (*v1.MemberCreateOutput, error)

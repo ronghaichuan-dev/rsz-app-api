@@ -42,7 +42,7 @@ func (c *Controller) SelectCircle(ctx context.Context, req *v1.CircleSelectReq) 
 
 // ListMembers 处理成员列表请求。
 func (c *Controller) ListMembers(ctx context.Context, req *v1.MemberListReq) (*v1.MemberListOutput, error) {
-	return service.Task().ListMembers(ctx, req.CircleId)
+	return service.Task().ListMembers(ctx, req)
 }
 
 // CreateMember 处理添加成员请求。
