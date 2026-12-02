@@ -76,38 +76,46 @@ func (s *sTask) AdjustStars(ctx context.Context, in v1.StarAdjustReq) (*v1.StarA
 	return out, err
 }
 
-// GetStarRanking 查询圈子内成员星星排行榜。
-func (s *sTask) GetStarRanking(ctx context.Context, circleId uint64) (*v1.StarRankingOutput, error) {
-	records, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
+// GetStarRanking 查询星星排行榜。circleId 为 0 时不限制圈子，返回所有有效成员的总榜。
+// 排序下推到数据库，按余额降序、余额相同按成员编号升序，保证分页间名次稳定。
+func (s *sTask) GetStarRanking(ctx context.Context, in v1.StarRankingReq) (*v1.StarRankingOutput, error) {
+	model := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
 		LeftJoin(consts.TaskStarBalanceTable+" b", "b.member_id = m.id").
-		Fields("m.id AS member_id,m.display_name,m.avatar_url,COALESCE(b.balance,0) AS balance").
-		Where("m.circle_id", circleId).
 		Where("m.status", 1).
-		Where("m.deleted_at", 0).All()
+		Where("m.deleted_at", 0)
+	if in.CircleId > 0 {
+		model = model.Where("m.circle_id", in.CircleId)
+	}
+	total, err := model.Count()
+	if err != nil {
+		return nil, err
+	}
+	limit := in.Limit
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	offset := in.Offset
+	if offset < 0 {
+		offset = 0
+	}
+	records, err := model.Clone().
+		Fields("m.id AS member_id,m.display_name,m.avatar_url,COALESCE(b.balance,0) AS balance").
+		Order("balance DESC,member_id ASC").
+		Limit(offset, limit).All()
 	if err != nil {
 		return nil, err
 	}
 	items := make([]v1.StarRankingItem, 0, len(records))
-	for _, record := range records {
+	for i, record := range records {
 		items = append(items, v1.StarRankingItem{
+			Rank:      offset + i + 1,
 			MemberId:  record["member_id"].Uint64(),
 			Name:      record["display_name"].String(),
 			AvatarUrl: record["avatar_url"].String(),
 			Balance:   record["balance"].Int(),
 		})
 	}
-	// 按余额降序，余额相同按成员编号升序，保证排名稳定。
-	for i := range items {
-		for j := i + 1; j < len(items); j++ {
-			if items[j].Balance > items[i].Balance || (items[j].Balance == items[i].Balance && items[j].MemberId < items[i].MemberId) {
-				items[i], items[j] = items[j], items[i]
-			}
-		}
-	}
-	for i := range items {
-		items[i].Rank = i + 1
-	}
-	return &v1.StarRankingOutput{List: items}, nil
+	return &v1.StarRankingOutput{Total: int(total), List: items}, nil
 }
 
 // changeStarBalance 在事务内原子更新星星余额并写入流水，返回变动后余额。

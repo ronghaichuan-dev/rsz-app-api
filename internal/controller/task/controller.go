@@ -107,7 +107,7 @@ func (c *Controller) AdjustStars(ctx context.Context, req *v1.StarAdjustReq) (*v
 
 // GetStarRanking 处理星星排行榜请求。
 func (c *Controller) GetStarRanking(ctx context.Context, req *v1.StarRankingReq) (*v1.StarRankingOutput, error) {
-	return service.Task().GetStarRanking(ctx, req.CircleId)
+	return service.Task().GetStarRanking(ctx, *req)
 }
 
 // CreateReward 处理创建奖励请求。

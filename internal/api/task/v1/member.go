@@ -19,7 +19,9 @@ type MemberDetailOutput struct {
 
 // MemberListOutput 是圈子成员列表业务输出。
 type MemberListOutput struct {
-	List []MemberListItem `json:"list" dc:"成员列表"`
+	List    []MemberListItem `json:"list" dc:"成员列表（全部，兼容旧前端）"`
+	Managed []MemberListItem `json:"managed" dc:"管理角色成员（owner+administrator）"`
+	Members []MemberListItem `json:"members" dc:"普通成员"`
 }
 
 // MemberListItem 是成员列表项。

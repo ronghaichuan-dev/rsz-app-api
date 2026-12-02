@@ -40,9 +40,13 @@ func (s *sTask) ListMembers(ctx context.Context, req *v1.MemberListReq) (*v1.Mem
 	if err != nil {
 		return nil, err
 	}
-	items := make([]v1.MemberListItem, 0, len(records))
+	out := &v1.MemberListOutput{
+		List:    make([]v1.MemberListItem, 0, len(records)),
+		Managed: make([]v1.MemberListItem, 0),
+		Members: make([]v1.MemberListItem, 0),
+	}
 	for _, record := range records {
-		items = append(items, v1.MemberListItem{
+		item := v1.MemberListItem{
 			MemberId:    record["member_id"].Uint64(),
 			DisplayName: record["display_name"].String(),
 			Gender:      record["gender"].String(),
@@ -51,9 +55,15 @@ func (s *sTask) ListMembers(ctx context.Context, req *v1.MemberListReq) (*v1.Mem
 			AvatarStyle: record["avatar_style"].String(),
 			BindStatus:  record["bind_status"].Int(),
 			StarBalance: record["star_balance"].Int(),
-		})
+		}
+		out.List = append(out.List, item)
+		if item.Role == consts.TaskRoleOwner || item.Role == consts.TaskRoleAdministrator {
+			out.Managed = append(out.Managed, item)
+		} else if item.Role == consts.TaskRoleMember {
+			out.Members = append(out.Members, item)
+		}
 	}
-	return &v1.MemberListOutput{List: items}, nil
+	return out, nil
 }
 
 // GetMemberDetail 查询圈子内成员详情，仅圈子有效成员可查看。

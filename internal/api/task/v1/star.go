@@ -54,7 +54,8 @@ type StarAdjustOutput struct {
 
 // StarRankingOutput 是星星排行榜业务输出。
 type StarRankingOutput struct {
-	List []StarRankingItem `json:"list" dc:"排行榜列表"`
+	Total int               `json:"total" dc:"符合筛选条件的成员总数"`
+	List  []StarRankingItem `json:"list" dc:"当前页排行榜列表"`
 }
 
 // StarRankingItem 是排行榜项。

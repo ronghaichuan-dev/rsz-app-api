@@ -43,7 +43,9 @@ type StarBalanceReq struct {
 // StarRankingReq 是星星排行榜请求。
 type StarRankingReq struct {
 	g.Meta   `path:"/stars/ranking" method:"get" tags:"任务积分星星" summary:"查询星星排行榜"`
-	CircleId uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
+	CircleId uint64 `json:"circleId" v:"min:0" dc:"圈子编号；不传或0表示查询所有圈子成员的总排行榜"`
+	Offset   int    `json:"offset" v:"min:0" dc:"偏移量，默认0"`
+	Limit    int    `json:"limit" v:"min:0|max:200" dc:"每页条数，默认50，最大200"`
 }
 
 // UserSettingReq 是用户设置查询请求。

@@ -210,6 +210,11 @@ func (s *sTask) createCircleMember(ctx context.Context, tx gdb.TX, circleId, use
 			return record["id"].Uint64(), nil
 		}
 	}
+	// bind_status 必须按 user_id 决定：user_id=0 是尚未绑定账号的成员档案，不能标记为已绑定。
+	bindStatus := 0
+	if userId > 0 {
+		bindStatus = 1
+	}
 	id, err := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).Data(map[string]any{
 		"circle_id":    circleId,
 		"user_id":      userId,
@@ -218,7 +223,7 @@ func (s *sTask) createCircleMember(ctx context.Context, tx gdb.TX, circleId, use
 		"gender":       gender,
 		"avatar_url":   avatarUrl,
 		"avatar_style": avatarStyle,
-		"bind_status":  1,
+		"bind_status":  bindStatus,
 		"status":       1,
 		"created_at":   utils.NowUnix(),
 	}).InsertAndGetId()
