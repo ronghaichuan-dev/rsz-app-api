@@ -35,7 +35,7 @@ type AnalyticsSummaryReq struct {
 	From     string `json:"from" v:"date-ymd#date must be yyyy-MM-dd" dc:"开始日期，格式yyyy-MM-dd"`
 	To       string `json:"to" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期，格式yyyy-MM-dd"`
 	BaseDate string `json:"baseDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"周/月基准日期，格式yyyy-MM-dd"`
-	ZoneId   string `json:"zoneId" dc:"用户时区IANA标识，如Asia/Shanghai；不传默认UTC。示例：UTC=协调世界时、Asia/Shanghai=中国标准时间、America/Los_Angeles=美国太平洋时间、Europe/Paris=欧洲中部时间；可传任意合法IANA标识"`
+	Timezone string `json:"timezone" dc:"用户时区IANA标识，如Asia/Shanghai；不传默认UTC。示例：UTC=协调世界时、Asia/Shanghai=中国标准时间、America/Los_Angeles=美国太平洋时间、Europe/Paris=欧洲中部时间；可传任意合法IANA标识"`
 }
 
 // AnalyticsSummaryOutput 是统计汇总业务输出。
@@ -48,8 +48,6 @@ type AnalyticsSummaryOutput struct {
 	Total    int              `json:"total" dc:"总数"`
 	Daily    []AnalyticsPoint `json:"daily" dc:"按天统计"`
 	Hourly   []AnalyticsPoint `json:"hourly" dc:"按小时统计"`
-	// PremiumRequired 为 true 时客户端应显示订阅锁定层；后端仍返回完整数据由客户端决定是否展示。
-	PremiumRequired bool `json:"premiumRequired" dc:"详细统计是否需要会员"`
 }
 
 // CompletedTaskDetail 是已完成任务明细项。
@@ -72,7 +70,7 @@ type CompletedTaskListReq struct {
 	To       string `json:"to" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期"`
 	Range    string `json:"range" v:"in:weekly,monthly,custom" dc:"范围：weekly=本周(起始日由weekStart决定)、monthly=本月、custom=自定义(from/to，最长365天)"`
 	BaseDate string `json:"baseDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"周/月基准日期"`
-	ZoneId   string `json:"zoneId" dc:"用户时区IANA标识，如Asia/Shanghai；不传默认UTC。示例：UTC=协调世界时、Asia/Shanghai=中国标准时间、America/Los_Angeles=美国太平洋时间、Europe/Paris=欧洲中部时间；可传任意合法IANA标识"`
+	Timezone string `json:"timezone" dc:"用户时区IANA标识，如Asia/Shanghai；不传默认UTC。示例：UTC=协调世界时、Asia/Shanghai=中国标准时间、America/Los_Angeles=美国太平洋时间、Europe/Paris=欧洲中部时间；可传任意合法IANA标识"`
 	Limit    int    `json:"limit" v:"min:0|max:200" dc:"每页条数"`
 }
 
@@ -95,7 +93,7 @@ type AnalyticsCompareReq struct {
 	From            string `json:"from" v:"date-ymd#date must be yyyy-MM-dd" dc:"开始日期"`
 	To              string `json:"to" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期"`
 	BaseDate        string `json:"baseDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"周/月基准日期"`
-	ZoneId          string `json:"zoneId" dc:"用户时区IANA标识，如Asia/Shanghai；不传默认UTC。示例：UTC=协调世界时、Asia/Shanghai=中国标准时间、America/Los_Angeles=美国太平洋时间、Europe/Paris=欧洲中部时间；可传任意合法IANA标识"`
+	Timezone        string `json:"timezone" dc:"用户时区IANA标识，如Asia/Shanghai；不传默认UTC。示例：UTC=协调世界时、Asia/Shanghai=中国标准时间、America/Los_Angeles=美国太平洋时间、Europe/Paris=欧洲中部时间；可传任意合法IANA标识"`
 }
 
 // AnalyticsCompareSide 是对比一方的统计数据。

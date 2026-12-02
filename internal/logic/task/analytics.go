@@ -9,7 +9,6 @@ import (
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/errors/gerror"
-	"github.com/gogf/gf/v2/frame/g"
 
 	v1 "rslytics-app-api/internal/api/task/v1"
 	"rslytics-app-api/internal/consts"
@@ -21,7 +20,7 @@ func (s *sTask) GetAnalyticsSummary(ctx context.Context, in v1.AnalyticsSummaryR
 	if err := s.checkAnalyticsAccess(ctx, in.CircleId, in.MemberId); err != nil {
 		return nil, err
 	}
-	loc, err := resolveAnalyticsZone(in.ZoneId)
+	loc, err := resolveAnalyticsZone(in.Timezone)
 	if err != nil {
 		return nil, err
 	}
@@ -42,8 +41,6 @@ func (s *sTask) GetAnalyticsSummary(ctx context.Context, in v1.AnalyticsSummaryR
 		Total:    total,
 		Daily:    daily,
 		Hourly:   hourly,
-		// 订阅逻辑由客户端处理；后端仅提供配置标记决定是否显示锁定层。
-		PremiumRequired: g.Cfg().MustGet(ctx, "features.analyticsPremiumRequired", false).Bool(),
 	}, nil
 }
 
@@ -52,7 +49,7 @@ func (s *sTask) ListCompletedTasks(ctx context.Context, in v1.CompletedTaskListR
 	if err := s.checkAnalyticsAccess(ctx, in.CircleId, in.MemberId); err != nil {
 		return nil, err
 	}
-	loc, err := resolveAnalyticsZone(in.ZoneId)
+	loc, err := resolveAnalyticsZone(in.Timezone)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +104,7 @@ func (s *sTask) CompareAnalytics(ctx context.Context, in v1.AnalyticsCompareReq)
 	if err := s.checkAnalyticsAccess(ctx, in.CircleId, in.CompareMemberId); err != nil {
 		return nil, err
 	}
-	loc, err := resolveAnalyticsZone(in.ZoneId)
+	loc, err := resolveAnalyticsZone(in.Timezone)
 	if err != nil {
 		return nil, err
 	}
@@ -157,14 +154,14 @@ func (s *sTask) checkAnalyticsAccess(ctx context.Context, circleId, memberId uin
 }
 
 // resolveAnalyticsZone 解析客户端传入的时区标识，缺省 UTC。
-func resolveAnalyticsZone(zoneId string) (*time.Location, error) {
-	zoneId = strings.TrimSpace(zoneId)
-	if zoneId == "" || strings.EqualFold(zoneId, "utc") {
+func resolveAnalyticsZone(timezone string) (*time.Location, error) {
+	timezone = strings.TrimSpace(timezone)
+	if timezone == "" || strings.EqualFold(timezone, "utc") {
 		return time.UTC, nil
 	}
-	loc, err := time.LoadLocation(zoneId)
+	loc, err := time.LoadLocation(timezone)
 	if err != nil {
-		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "invalid zoneId")
+		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "invalid timezone")
 	}
 	return loc, nil
 }

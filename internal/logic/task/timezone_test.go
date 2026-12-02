@@ -12,8 +12,8 @@ import (
 // TestResolveAnalyticsZone 验证时区解析与缺省值。
 func TestResolveAnalyticsZone(t *testing.T) {
 	cases := []struct {
-		zoneId string
-		want   string
+		timezone string
+		want     string
 	}{
 		{"", "UTC"},
 		{"UTC", "UTC"},
@@ -21,16 +21,16 @@ func TestResolveAnalyticsZone(t *testing.T) {
 		{"America/Los_Angeles", "America/Los_Angeles"},
 	}
 	for _, c := range cases {
-		loc, err := resolveAnalyticsZone(c.zoneId)
+		loc, err := resolveAnalyticsZone(c.timezone)
 		if err != nil {
-			t.Fatalf("zone %q should be valid: %v", c.zoneId, err)
+			t.Fatalf("zone %q should be valid: %v", c.timezone, err)
 		}
 		if loc.String() != c.want {
-			t.Fatalf("zone %q got %q, want %q", c.zoneId, loc.String(), c.want)
+			t.Fatalf("zone %q got %q, want %q", c.timezone, loc.String(), c.want)
 		}
 	}
 	if _, err := resolveAnalyticsZone("Invalid/Zone"); err == nil {
-		t.Fatal("invalid zoneId should fail")
+		t.Fatal("invalid timezone should fail")
 	}
 }
 
