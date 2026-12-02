@@ -9,7 +9,7 @@ type RewardCreateReq struct {
 	Name         string   `json:"name" v:"required|length:1,128" dc:"奖励名称"`
 	Description  string   `json:"description" v:"length:0,256" dc:"奖励描述"`
 	Icon         string   `json:"icon" dc:"奖励图标"`
-	PhotoAssetId string   `json:"photoAssetId" dc:"奖励照片资源编号"`
+	PhotoAssetId string   `json:"photoAssetId" dc:"奖励照片资源编号，字符串类型；值可能是纯数字字符串，前端勿转成number"`
 	CostStars    int      `json:"costStars" v:"required|min:1" dc:"兑换所需星星数"`
 	RepeatRule   string   `json:"repeatRule" v:"in:none,day,week,month" dc:"重复兑换规则：none=不重复、day=每天、week=每周、month=每月"`
 	CooldownDays int      `json:"cooldownDays" v:"min:0" dc:"兑换冷却天数"`
@@ -40,7 +40,7 @@ type RewardListItem struct {
 	Name         string `json:"name" dc:"奖励名称"`
 	Description  string `json:"description" dc:"奖励描述"`
 	Icon         string `json:"icon" dc:"奖励图标"`
-	PhotoAssetId string `json:"photoAssetId" dc:"奖励照片资源编号"`
+	PhotoAssetId string `json:"photoAssetId" dc:"奖励照片资源编号，字符串类型；值可能是纯数字字符串，前端勿转成number"`
 	PhotoUrl     string `json:"photoUrl" dc:"奖励照片可访问地址"`
 	CostStars    int    `json:"costStars" dc:"兑换所需星星数"`
 	RepeatRule   string `json:"repeatRule" dc:"重复兑换规则：none=不重复、day=每天、week=每周、month=每月"`

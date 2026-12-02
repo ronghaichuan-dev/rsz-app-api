@@ -106,7 +106,7 @@ type TaskListItem struct {
 type TaskCompleteReq struct {
 	g.Meta       `path:"/tasks/{occurrenceId}/complete" method:"post" tags:"任务积分任务" summary:"完成任务"`
 	OccurrenceId uint64 `json:"occurrenceId" v:"required|min:1" dc:"任务实例编号"`
-	PhotoAssetId string `json:"photoAssetId" dc:"照片凭证资源编号"`
+	PhotoAssetId string `json:"photoAssetId" dc:"照片凭证资源编号，字符串类型；值可能是纯数字字符串，前端勿转成number"`
 	Note         string `json:"note" dc:"完成说明"`
 }
 

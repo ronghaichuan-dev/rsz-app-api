@@ -15,5 +15,5 @@ type FileRegisterReq struct {
 
 // FileRegisterOutput 是登记上传文件的业务输出。
 type FileRegisterOutput struct {
-	FileId string `json:"fileId" dc:"文件编号，作为photoAssetId使用"`
+	FileId string `json:"fileId" dc:"文件编号，作为photoAssetId使用；字符串类型，值可能是纯数字字符串，前端勿转成number"`
 }
