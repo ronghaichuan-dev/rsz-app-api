@@ -1,0 +1,111 @@
+name: 按改动路径部署微服务
+
+on:
+  push:
+    branches: [main, test]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 部署环境
+        type: choice
+        required: true
+        default: test
+        options: [test, prod]
+      service:
+        description: 指定部署的服务（all 表示按改动路径自动判断）
+        type: choice
+        required: true
+        default: all
+        options: [all, kids, task]
+
+# 同一分支同时只允许一个发布任务，避免交叉切换 current 软链接。
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # 检测改动了哪些服务。公共代码改动会同时命中 kids 和 task，触发全部部署。
+  detect:
+    name: 检测改动服务
+    runs-on: ubuntu-latest
+    outputs:
+      kids: ${{ steps.filter.outputs.kids }}
+      task: ${{ steps.filter.outputs.task }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 按服务目录匹配改动
+        uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            kids:
+              - 'cmd/kids/**'
+              - 'config/kids/**'
+              - 'internal/api/kids/**'
+              - 'internal/controller/kids/**'
+              - 'internal/logic/kids/**'
+              - 'internal/server/kids/**'
+              - 'internal/model/kids/**'
+              - 'manifest/deploy/kids/**'
+              - 'internal/common/**'
+              - 'internal/logic/common/**'
+              - 'internal/middleware/**'
+              - 'internal/service/**'
+              - 'internal/consts/**'
+              - 'internal/utils/**'
+              - 'internal/server/config/**'
+              - 'manifest/deploy/common/**'
+              - 'go.mod'
+              - 'go.sum'
+            task:
+              - 'cmd/task/**'
+              - 'config/task/**'
+              - 'internal/api/task/**'
+              - 'internal/controller/task/**'
+              - 'internal/logic/task/**'
+              - 'internal/server/task/**'
+              - 'internal/model/task/**'
+              - 'manifest/deploy/task/**'
+              - 'internal/common/**'
+              - 'internal/logic/common/**'
+              - 'internal/middleware/**'
+              - 'internal/service/**'
+              - 'internal/consts/**'
+              - 'internal/utils/**'
+              - 'internal/server/config/**'
+              - 'manifest/deploy/common/**'
+              - 'go.mod'
+              - 'go.sum'
+
+  deploy-kids:
+    name: 部署 kids 到 ${{ (inputs.environment || (github.ref_name == 'main' && 'prod' || 'test')) }}
+    needs: detect
+    if: >-
+      needs.detect.outputs.kids == 'true' ||
+      (github.event_name == 'workflow_dispatch' && (inputs.service == 'all' || inputs.service == 'kids'))
+    uses: ./.github/workflows/_deploy-go-service.yml
+    with:
+      service_name: kids
+      app_env: ${{ inputs.environment || (github.ref_name == 'main' && 'prod' || 'test') }}
+      health_url: "http://127.0.0.1:${{ (inputs.environment || (github.ref_name == 'main' && 'prod' || 'test')) == 'prod' && '8002' || '18002' }}/v1/health"
+      deployment_environment: ${{ (inputs.environment || (github.ref_name == 'main' && 'prod' || 'test')) == 'prod' && 'production' || 'test' }}
+    secrets: inherit
+
+  deploy-task:
+    name: 部署 task 到 ${{ (inputs.environment || (github.ref_name == 'main' && 'prod' || 'test')) }}
+    needs: detect
+    if: >-
+      needs.detect.outputs.task == 'true' ||
+      (github.event_name == 'workflow_dispatch' && (inputs.service == 'all' || inputs.service == 'task'))
+    uses: ./.github/workflows/_deploy-go-service.yml
+    with:
+      service_name: task
+      app_env: ${{ inputs.environment || (github.ref_name == 'main' && 'prod' || 'test') }}
+      health_url: "http://127.0.0.1:${{ (inputs.environment || (github.ref_name == 'main' && 'prod' || 'test')) == 'prod' && '8003' || '18003' }}/v1/health"
+      deployment_environment: ${{ (inputs.environment || (github.ref_name == 'main' && 'prod' || 'test')) == 'prod' && 'production' || 'test' }}
+    secrets: inherit

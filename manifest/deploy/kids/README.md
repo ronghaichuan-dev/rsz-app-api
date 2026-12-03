@@ -53,7 +53,7 @@ Alibaba Cloud Linux 4 LTS 通常使用 `/usr/bin/systemctl`。如 `command -v sy
 
 ## GitHub Actions 配置
 
-`deploy-kids-test.yml` 在推送 `test` 分支时调用可复用工作流 `_deploy-go-service.yml`；`deploy-kids-prod.yml` 在推送 `main` 分支时以 `prod` 环境部署。两个工作流分别使用 GitHub Actions 的 `test` 和 `production` Environment，避免测试和生产共用部署凭据。
+统一工作流 `deploy.yml` 在推送 `test` 或 `main` 分支时运行：先用 `dorny/paths-filter` 按改动路径判断哪些服务需要部署，再对每个命中服务调用可复用工作流 `_deploy-go-service.yml`。推送 `main` 使用 `production` Environment、`test` 使用 `test` Environment，避免测试和生产共用部署凭据。只有 kids 或 task 自身目录改动时只部署对应服务；`internal/common`、`internal/service`、`go.mod` 等公共代码改动会同时触发 kids 和 task 部署。
 
 在对应的 GitHub Environment 中配置以下 Actions Secrets：
 
@@ -183,26 +183,9 @@ sudo firewall-cmd --reload
 1. 创建 `/etc/rsz/admin/config.test.yaml` 与 `rsz-admin-test.service`，服务单元设置 `APP_CONFIG_DIR=/etc/rsz/admin`。
 2. 创建 `/opt/rsz/admin/releases`，所有者设置为 `rsz-deploy`；为进程创建独立 `rsz-admin` 系统用户。
 3. 在 sudoers 中仅允许 `rsz-deploy` 重启和查看 `rsz-admin-test`。
-4. 新建薄工作流并复用基础工作流：
+4. 在 `.github/workflows/deploy.yml` 的 `detect` job 中新增该服务的路径过滤规则（服务专属目录 + 公共目录），并新增一个 `deploy-<服务名>` job 调用 `_deploy-go-service.yml`，填入服务名、对应端口的 `health_url` 和环境映射。
 
-```yaml
-name: 部署 admin 到测试服务器
-
-on:
-  push:
-    branches: [test]
-
-jobs:
-  deploy:
-    uses: ./.github/workflows/_deploy-go-service.yml
-    with:
-      service_name: admin
-      app_env: test
-      health_url: http://127.0.0.1:18001/v1/health
-    secrets: inherit
-```
-
-通用脚本会基于服务名自动选择 `/opt/rsz/<服务名>`、`/etc/rsz/<服务名>` 和 `rsz-<服务名>-<环境>`，不需要复制业务相关的发布脚本。
+通用脚本会基于服务名自动选择 `/opt/rsz/<服务名>`、`/etc/rsz/<服务名>` 和 `rsz-<服务名>-<环境>`，不需要复制业务相关的发布脚本。公共服务模板见 `manifest/deploy/README.md`。
 
 ## 回滚
 

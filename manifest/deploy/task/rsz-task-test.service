@@ -1,0 +1,19 @@
+[Unit]
+Description=rsz task 测试微服务
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rsz-task
+Group=rsz-task
+WorkingDirectory=/opt/rsz/task/releases/current
+Environment=APP_ENV=test
+Environment=APP_CONFIG_DIR=/etc/rsz/task
+ExecStart=/opt/rsz/task/releases/current/task -e test
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
