@@ -88,12 +88,9 @@ func ossConfig(ctx context.Context) commonoss.Config {
 		Region:          g.Cfg().MustGet(ctx, "oss.region", "").String(),
 		Bucket:          g.Cfg().MustGet(ctx, "oss.bucket", "").String(),
 		Endpoint:        g.Cfg().MustGet(ctx, "oss.endpoint", "").String(),
-		StsEndpoint:     g.Cfg().MustGet(ctx, "oss.stsEndpoint", "").String(),
-		RoleArn:         g.Cfg().MustGet(ctx, "oss.roleArn", "").String(),
 		AccessKeyId:     g.Cfg().MustGet(ctx, "oss.accessKeyId", "").String(),
 		AccessKeySecret: g.Cfg().MustGet(ctx, "oss.accessKeySecret", "").String(),
 		Service:         "task",
-		DurationSeconds: g.Cfg().MustGet(ctx, "oss.tokenDuration", commonoss.DefaultDurationSeconds).Int(),
 		MaxObjectSize:   maxUploadFileSize,
 	}
 }

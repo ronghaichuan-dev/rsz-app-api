@@ -19,24 +19,6 @@ type FileUploadOutput struct {
 	FileUrl string `json:"fileUrl" dc:"图片可访问地址"`
 }
 
-// StsTokenReq 是获取 OSS 上传临时凭证的请求。
-type StsTokenReq struct {
-	g.Meta `path:"/files/sts-token" method:"post" tags:"任务积分文件" summary:"获取OSS上传临时凭证"`
-}
-
-// StsTokenOutput 是 OSS 上传临时凭证业务输出，前端凭此直传阿里云 OSS。
-type StsTokenOutput struct {
-	AccessKeyId     string `json:"accessKeyId" dc:"STS 临时 AccessKey ID"`
-	AccessKeySecret string `json:"accessKeySecret" dc:"STS 临时 AccessKey Secret"`
-	SecurityToken   string `json:"securityToken" dc:"STS 安全令牌，上传时必须携带 x-oss-security-token 头"`
-	Bucket          string `json:"bucket" dc:"OSS 存储桶名称"`
-	Endpoint        string `json:"endpoint" dc:"OSS 访问域名，如 https://bucket.ap-southeast-1.aliyuncs.com"`
-	Region          string `json:"region" dc:"OSS 区域，如 ap-southeast-1"`
-	ObjectPrefix    string `json:"objectPrefix" dc:"允许上传的对象键前缀，前端需在此基础上追加文件名"`
-	Expiration      string `json:"expiration" dc:"凭证过期时间，ISO8601 格式"`
-	DurationSeconds int    `json:"durationSeconds" dc:"凭证有效期秒数"`
-}
-
 // FileRegisterReq 是登记客户端直传文件的请求。
 type FileRegisterReq struct {
 	g.Meta      `path:"/files/register" method:"post" tags:"任务积分文件" summary:"登记上传文件"`

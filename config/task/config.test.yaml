@@ -43,7 +43,7 @@ features:
   maxUploadsPerUserPerDay: 100
 
 
-# 阿里云国际版 OSS 配置（STS 临时凭证直传；密钥留空时接口返回未配置错误）
+# 阿里云国际版 OSS 配置（后端代理上传；密钥留空时接口返回未配置错误）
 oss:
   # 区域，如 ap-southeast-1（新加坡）
   region: ""
@@ -51,13 +51,7 @@ oss:
   bucket: ""
   # OSS 访问域名，如 https://bucket.ap-southeast-1.aliyuncs.com；留空时按 region/bucket 自动拼接
   endpoint: ""
-  # RAM 角色 ARN，用于 STS AssumeRole，如 acs:ram::123456789:role/task-oss-uploader
-  roleArn: ""
-  # 具备 AssumeRole 权限的 RAM 用户密钥（仅后端持有，不下发前端）
+  # 具备上传权限的 RAM 用户密钥（仅后端持有，不下发前端）
   accessKeyId: ""
   accessKeySecret: ""
-  # STS 服务域名；留空时按 region 自动拼接为 sts.<region>.aliyuncs.com
-  stsEndpoint: ""
-  # 临时凭证有效期秒数，默认 900（15 分钟），上限 3600
-  tokenDuration: 900
   # 上传目录按服务名自动隔离（如 task/），无需在此配置
