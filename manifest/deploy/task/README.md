@@ -81,7 +81,7 @@ curl --fail http://127.0.0.1:18003/v1/health
 
 ## 本地上传模式（provider=local）
 
-当 `upload.provider` 设为 `local` 时，文件写入服务器本地目录（默认 `/opt/rsz/task/resource/uploads`），按服务名分子目录（`task/`），返回值是 `upload.local.urlPrefix + "/task/<uuid>.jpg"`。需要在 Nginx 增加静态映射，让该 URL 能访问到文件：
+当 `upload.provider` 设为 `local` 时，文件写入服务器本地目录（默认 `/opt/rsz/task/resource/uploads`），对象键按「服务名/用途」分层，格式为 `task/<usageType>/<uuid><扩展名>`，例如 `task/avatar/550e8400-e29b-41d4-a716-446655440000.jpg`。返回值是 `upload.local.urlPrefix + "/" + 对象键`。usageType 取值为 `avatar`、`task_photo`、`reward`。需要在 Nginx 增加静态映射，让该 URL 能访问到文件：
 
 ```nginx
 location /uploads/ {

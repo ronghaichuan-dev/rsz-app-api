@@ -54,9 +54,8 @@ func (s *sTask) UploadFile(ctx context.Context, in v1.FileUploadReq) (*v1.FileUp
 		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "file size exceeds limit")
 	}
 
-	// 生成对象键：<service>/<uuid><ext>，按服务隔离且全局唯一。
-	ext := imageExtension(contentType, in.File.Filename)
-	objectKey := commonoss.ObjectPrefix("task") + uuid.NewString() + ext
+	// 生成对象键：<service>/<usageType>/<uuid><ext>，按服务和用途分层，全局唯一。
+	objectKey := buildUploadObjectKey(usageType, contentType, in.File.Filename)
 
 	reader, err := in.File.Open()
 	if err != nil {
@@ -74,6 +73,13 @@ func (s *sTask) UploadFile(ctx context.Context, in v1.FileUploadReq) (*v1.FileUp
 		return nil, err
 	}
 	return &v1.FileUploadOutput{FileId: utils.Uint64String(id), FileUrl: fileUrl}, nil
+}
+
+// buildUploadObjectKey 生成对象键：<service>/<usageType>/<uuid><ext>。
+// usageType 已经过白名单校验，仅含安全字符，可直接作为目录名。
+func buildUploadObjectKey(usageType, contentType, filename string) string {
+	ext := imageExtension(contentType, filename)
+	return commonoss.ObjectPrefix("task") + usageType + "/" + uuid.NewString() + ext
 }
 
 // uploadConfig 从 task 服务配置构造统一上传配置。
