@@ -228,3 +228,288 @@ go run ./cmd/migrate baseline -e dev
 - MySQL 的 DDL 会隐式提交，单个迁移文件内的多条语句不具备事务原子性；失败后请先排查现场，再追加新迁移，不要回改旧文件。
 - 不提供 `down`：项目 migration 均为前向变更。
 - `manifest/sql/` 根目录的 000010–000019 仅为历史归档，迁移工具不再读取；执行和新增迁移都使用 `manifest/sql/<服务名>/`，通过 `-a <服务名>` 指定。
+
+## Kubernetes 部署（阿里云国际版 ACK）
+
+![ACK 生产环境网络流程图](manifest/k8s/ack-network.svg)
+
+当前只有 `task` 服务接入 K8s，采用「共享 base + 各服务 overlay」结构，后续其他后端服务按同样方式扩展：
+
+```text
+manifest/k8s/
+├── base/                    # 集群级共享资源，所有服务复用
+│   ├── kustomization.yaml
+│   ├── namespace.yaml       # rsz
+│   └── albconfig.yaml.example
+└── task/                    # task 服务专属资源
+    ├── kustomization.yaml   # resources 引用 ../base
+    ├── serviceaccount.yaml
+    ├── deployment.yaml
+    ├── service.yaml
+    ├── ingress.yaml
+    ├── hpa.yaml
+    ├── pdb.yaml
+    ├── migrate-job.yaml
+    ├── secret.example.yaml
+    └── imagepull-secret.example.yaml
+```
+
+对应镜像构建文件在仓库根目录：`Dockerfile` 会同时构建 `task` 与 `migrate` 二进制，并把运行时依赖的 `manifest/i18n`、`manifest/static`、`manifest/sql/task` 一并打入镜像。
+
+### 1. 前置条件
+
+- ACK 集群已安装 **ALB Ingress Controller** 和 **metrics-server**（HPA 依赖）。
+- 已创建 ACR 镜像仓库，并可用 `docker login <ACR_REGISTRY>` 登录。
+- `kubectl` 已切换到目标集群。
+- 数据库已可从集群内网访问；日志建议接入 SLS（应用 `logger.stdout: true`）。
+
+### 2. 构建并推送镜像
+
+```bash
+export REGISTRY=<ACR_REGISTRY>
+export TAG=<GIT_SHA>
+
+docker buildx build --platform linux/amd64 \
+  -t "$REGISTRY/rsz/task:$TAG" --push .
+```
+
+把 `manifest/k8s/task/deployment.yaml` 和 `manifest/k8s/task/migrate-job.yaml` 中的
+`<IMAGE>` 替换为上面实际推送的镜像地址。通过 GitHub Actions 发布时，这一步由工作流自动完成，无需手动改文件。
+
+### 3. 创建 Secret
+
+ACR 拉取凭据在 `rsz` 命名空间只创建一次，后续所有服务共用：
+
+```bash
+kubectl -n rsz create secret generic acr-registry \
+  --from-file=.dockerconfigjson="$HOME/.docker/config.json" \
+  --type=kubernetes.io/dockerconfigjson
+```
+
+task 私有配置按 `manifest/k8s/task/secret.example.yaml` 填写完整 `config.prod.yaml`，然后创建 Secret：
+
+```bash
+kubectl -n rsz create secret generic task-config \
+  --from-file=config.prod.yaml=/path/to/config.prod.yaml
+```
+
+> GoFrame 当前实现不会把环境变量插值进配置文件，所以数据库连接串、JWT 密钥、OSS AK/SK 必须写在这个文件里，不能只配 Deployment 环境变量。真实密钥文件已被 `.gitignore` 忽略，不要提交仓库。
+
+Ingress HTTPS 证书单独创建：
+
+```bash
+kubectl -n rsz create secret tls task-ingress-tls \
+  --cert=/path/to/fullchain.pem --key=/path/to/privkey.pem
+```
+
+### 4. 集群共享 ALB（如创建集群时未自动创建）
+
+替换 `manifest/k8s/base/albconfig.yaml.example` 中的两个 vSwitch ID，然后：
+
+```bash
+kubectl apply -f manifest/k8s/base/albconfig.yaml.example
+```
+
+`ingress.yaml` 使用 `ingressClassName: alb`，并把 `task.example.com` 改为真实域名。
+
+### 5. 执行数据库迁移
+
+迁移 Job 故意没有放进 `kustomization.yaml`，避免每次 `apply -k` 都触发。扩容到多副本前必须先执行：
+
+```bash
+kubectl -n rsz delete job task-migrate --ignore-not-found
+kubectl -n rsz apply -f manifest/k8s/task/migrate-job.yaml
+kubectl -n rsz logs -f job/task-migrate
+```
+
+其中 `000023_task_notification_due_soon_unique.sql` 为多副本下的通知幂等约束，惩罚逻辑本身已有 DB CAS 保证。
+
+### 6. 部署 task 服务
+
+```bash
+kubectl apply -k manifest/k8s/task
+kubectl -n rsz rollout status deployment/task
+```
+
+### 7. 验证
+
+```bash
+kubectl -n rsz get pods -l app.kubernetes.io/name=task
+kubectl -n rsz get ingress task
+curl -k https://task.example.com/v1/health
+```
+
+`task-config` 中 `server.address` 必须是 `:8003`（不能是 `127.0.0.1:8003`），否则 Service 与探针无法访问容器。
+
+### 8. 日常更新与回滚
+
+更新镜像：
+
+```bash
+kubectl -n rsz set image deployment/task \
+  task="$REGISTRY/rsz/task:<NEW_TAG>"
+kubectl -n rsz rollout status deployment/task
+```
+
+回滚上一次发布：
+
+```bash
+kubectl -n rsz rollout undo deployment/task
+```
+
+### 9. 新增其他后端服务
+
+1. 复制 `manifest/k8s/task/` 为 `manifest/k8s/<服务名>/`。
+2. 修改 Service / Deployment / Ingress / HPA / PDB / ServiceAccount / Secret 名称与镜像地址。
+3. 保留 `kustomization.yaml` 中的 `resources: - ../base`，共享 namespace 与 ALB 配置。
+4. 按该服务目录新建 `secret.example.yaml` 与 `migrate-job.yaml`（如需要迁移）。
+5. 执行 `kubectl apply -k manifest/k8s/<服务名>`。
+
+### 注意事项
+
+- 集群若使用 **Flannel** 网络插件，ALB Ingress 不支持 `ClusterIP`，需把 `service.yaml` 改为 `NodePort`（或 `LoadBalancer`）。
+- HPA 目标为 3～10 副本，PDB 保证至少 2 个可用；节点规格和副本数按实际 QPS 调整。
+- `HPA` 使用 CPU/内存指标；若后续要按 QPS 扩缩，需要先给应用暴露 `/metrics` 并接入自定义指标。
+
+## GitHub Actions 部署到 ACK
+
+已新增 `.github/workflows/deploy-k8s.yml`（手动入口）和 `.github/workflows/_deploy-go-k8s.yml`（可复用工作流）。它们与现有 `deploy.yml`（systemd 单服务器发布）并存；生产切换到 K8s 后，请停用或收紧 `deploy.yml`，避免同一分支推送触发两套发布。
+
+### 需要配置的 Secrets
+
+在 GitHub 仓库或对应的 Environment（`production` / `test`）中配置：
+
+| Secret | 说明 |
+| --- | --- |
+| `ACR_REGISTRY` | ACR 域名，例如 `registry.ap-southeast-1.aliyuncs.com` |
+| `ACR_USERNAME` | ACR 登录用户名 |
+| `ACR_PASSWORD` | ACR 登录密码或访问令牌 |
+| `ACK_KUBECONFIG` | ACK 集群 kubeconfig 的 base64 编码 |
+
+生成 kubeconfig base64：
+
+```bash
+# Linux
+base64 -w0 ~/.kube/config
+
+# macOS
+base64 -i ~/.kube/config | tr -d '\n'
+```
+
+建议使用专用 RAM 用户：只授予目标 ACR 仓库推送权限和 ACK 集群的部署权限，不要用主账号密钥。
+
+### 发布步骤
+
+1. 打开 Actions → **部署微服务到 ACK（K8s）** → Run workflow。
+2. 选择环境 `test` / `prod`、服务 `task` / `all`，以及是否执行数据库迁移。
+3. 工作流依次执行：
+   - `go test ./...`
+   - 构建并推送镜像到 ACR，tag 为 `${GITHUB_SHA}` 和 `${环境名}`
+   - 写入 kubeconfig，连接目标 ACK 集群
+   - 把 overlay 中的 `<IMAGE>` 占位符替换为本次镜像地址
+   - `kubectl kustomize` 渲染检查
+   - `kubectl apply -k` 并等待 Deployment rollout 完成
+   - 检查 Service Endpoint 与 Pod
+   - 任一步失败时自动 `kubectl rollout undo`
+
+数据库迁移默认不执行；首次上线或新增迁移文件时勾选 `run_migration`，工作流会执行 `migrate-job.yaml` 并等待 Job 完成。
+
+### 新增其他服务
+
+复制 `deploy-k8s.yml` 中的 `deploy-task` job，改 `service_name`、`image_repo`、`k8s_dir` 即可；镜像构建、kubeconfig、部署和回滚逻辑都在可复用工作流里。
+
+## 本地开发部署（OrbStack）
+
+OrbStack 自带单节点 Kubernetes（默认 Flannel CNI），与本地 Docker 共用容器引擎：镜像 `docker build` 后可直接被 Pod 使用，不需要推送 ACR。本地 overlay 位于 `manifest/k8s/local/task/`，与生产 overlay 隔离：
+
+- 用 **NodePort 30083** 暴露服务，无需安装 Ingress Controller，也不依赖 ALB Ingress 注解。
+- 去掉 HPA / PDB（本地单节点、默认无 metrics-server）。
+- 数据库直接连 macOS 本地 MySQL：Pod 内通过 `host.orb.internal:3306` 访问（已实测 DNS 与端口可达），不在集群内部署 MySQL。
+- `upload.provider` 使用 `local`，文件写入 Pod 的 `emptyDir`，通过 `http://localhost:30083/uploads` 访问。
+
+### 1. 启动集群
+
+```bash
+orb start k8s
+kubectl config use-context orbstack
+kubectl get nodes
+```
+
+### 2. 构建本地镜像
+
+```bash
+# Apple Silicon 用 linux/arm64；Intel Mac 改为 linux/amd64
+docker buildx build --platform linux/arm64 \
+  -t rslytics/task:dev --load .
+```
+
+镜像标签不能用 `:latest`（Kubernetes 默认每次都会重新拉取）；本地 overlay 已把 `imagePullPolicy` 设为 `IfNotPresent`。
+
+### 3. 创建命名空间与本地 Secret
+
+先创建 `rsz` 命名空间（后面的 Secret 都在这个命名空间下；执行 `kubectl apply -k` 也会创建它，但 Secret 步骤在前面，所以先建好）：
+
+```bash
+kubectl create namespace rsz --dry-run=client -o yaml | kubectl apply -f -
+```
+
+在 macOS 本地 MySQL 中创建业务库：
+
+```bash
+mysql -uroot -p -e 'CREATE DATABASE IF NOT EXISTS rslytics_task DEFAULT CHARACTER SET utf8mb4;'
+```
+
+复制 `manifest/k8s/local/task/secret-local.example.yaml` 为本地 `config.prod.yaml`，把 `<LOCAL_DB_PASSWORD>` 替换为本机 MySQL 密码（连接串中的主机保持 `host.orb.internal`），然后创建 Secret。模板文件名不需要改动——K8s Secret 名是 `task-config`，与文件名无关；若你习惯保存为 `secret-local.yaml`，该文件名也已被 `.gitignore` 忽略：
+
+```bash
+kubectl -n rsz create secret generic task-config \
+  --from-file=config.prod.yaml=/path/to/config.prod.yaml
+```
+
+> 不要直接用 `config/task/config.dev.yaml` 作为这个 Secret 的内容：里面的数据库地址是 `127.0.0.1`，在 Pod 内指向 Pod 自己，连不到 Mac 上的 MySQL；`logger.path` 和上传 `urlPrefix` 也需要按本地 overlay 模板调整。真实配置文件已被 `.gitignore` 忽略，不要提交仓库。
+
+### 4. 部署与迁移
+
+```bash
+kubectl apply -k manifest/k8s/local/task
+
+# 确认 Mac 上 MySQL 已启动后执行迁移
+kubectl -n rsz delete job task-migrate-local --ignore-not-found
+kubectl -n rsz apply -f manifest/k8s/local/task/migrate-job-local.yaml
+kubectl -n rsz logs -f job/task-migrate-local
+
+kubectl -n rsz rollout status deployment/task
+```
+
+### 5. 验证
+
+```bash
+curl http://localhost:30083/v1/health
+curl http://localhost:30083/api.json
+curl http://localhost:30083/swagger
+```
+
+### 6. 常用运维
+
+```bash
+kubectl -n rsz logs -f deployment/task
+kubectl -n rsz get pods,svc
+mysql -h 127.0.0.1 -uroot -p rslytics_task
+```
+
+停止并清理本地环境：
+
+```bash
+kubectl delete -k manifest/k8s/local/task
+orb stop k8s
+```
+
+### 7. 可选：用域名访问
+
+若想更接近生产的 Ingress 体验，可安装 Ingress-NGINX：
+
+```bash
+kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.8.1/deploy/static/provider/cloud/deploy.yaml
+```
+
+之后新增一个 `ingressClassName: nginx`、host 为 `task.k8s.orb.local` 的 Ingress 即可通过 `http://task.k8s.orb.local` 访问。OrbStack 的 LoadBalancer / Ingress 端口默认在 `*.k8s.orb.local` 下暴露。

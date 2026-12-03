@@ -1,0 +1,73 @@
+# 数据库迁移 Job：每次发布前按需执行，不要放进 kustomization 随 apply 自动跑。
+#   kubectl -n rsz delete job task-migrate --ignore-not-found
+#   kubectl -n rsz apply -f manifest/k8s/task/migrate-job.yaml
+#   kubectl -n rsz logs -f job/task-migrate
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: task-migrate
+  namespace: rsz
+  labels:
+    app.kubernetes.io/name: task
+    app.kubernetes.io/instance: task-migrate
+    app.kubernetes.io/part-of: rsz
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: task
+        app.kubernetes.io/instance: task-migrate
+        app.kubernetes.io/part-of: rsz
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: task
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: acr-registry
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - name: config
+          secret:
+            secretName: task-config
+            defaultMode: 288
+            items:
+              - key: config.prod.yaml
+                path: config.prod.yaml
+      containers:
+        - name: migrate
+          image: <IMAGE>
+          imagePullPolicy: IfNotPresent
+          command: ["/app/migrate"]
+          args: ["up", "-e", "prod", "-a", "task"]
+          env:
+            - name: APP_ENV
+              value: "prod"
+            - name: APP_CONFIG_DIR
+              value: "/etc/rsz/task"
+            - name: TZ
+              value: "UTC"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/rsz/task
+              readOnly: true

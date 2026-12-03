@@ -1,0 +1,60 @@
+name: 部署微服务到 ACK（K8s）
+
+# 与现有 deploy.yml（systemd 单服务器发布）并存。
+# 切换生产到 K8s 后，可停用 deploy.yml 或改为只保留 test 环境。
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 部署环境
+        type: choice
+        required: true
+        default: test
+        options: [test, prod]
+      service:
+        description: 指定部署的服务
+        type: choice
+        required: true
+        default: task
+        options: [all, task]
+      run_migration:
+        description: 是否执行数据库迁移 Job（首次上线或新增迁移时勾选）
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: deploy-k8s-${{ inputs.environment }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-task:
+    if: ${{ inputs.service == 'all' || inputs.service == 'task' }}
+    name: 部署 task 到 ${{ inputs.environment }}
+    uses: ./.github/workflows/_deploy-go-k8s.yml
+    with:
+      service_name: task
+      app_env: ${{ inputs.environment }}
+      deployment_environment: ${{ inputs.environment == 'prod' && 'production' || 'test' }}
+      namespace: rsz
+      image_repo: rsz/task
+      k8s_dir: manifest/k8s/task
+      platform: linux/amd64
+      run_migration: ${{ inputs.run_migration }}
+    secrets: inherit
+
+  # 后续新增服务时复制上面的 job，只需改 service_name / image_repo / k8s_dir。
+  # deploy-kids:
+  #   if: ${{ inputs.service == 'all' || inputs.service == 'kids' }}
+  #   uses: ./.github/workflows/_deploy-go-k8s.yml
+  #   with:
+  #     service_name: kids
+  #     app_env: ${{ inputs.environment }}
+  #     deployment_environment: ${{ inputs.environment == 'prod' && 'production' || 'test' }}
+  #     namespace: rsz
+  #     image_repo: rsz/kids
+  #     k8s_dir: manifest/k8s/kids
+  #   secrets: inherit

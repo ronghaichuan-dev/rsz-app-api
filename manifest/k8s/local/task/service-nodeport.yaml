@@ -1,0 +1,21 @@
+# OrbStack 本地访问：NodePort 可直接从 macOS 的 localhost 访问，无需安装 Ingress Controller。
+apiVersion: v1
+kind: Service
+metadata:
+  name: task
+  namespace: rsz
+  labels:
+    app.kubernetes.io/name: task
+    app.kubernetes.io/instance: task-local
+    app.kubernetes.io/part-of: rsz
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: task
+    app.kubernetes.io/instance: task-prod
+  ports:
+    - name: http
+      port: 8003
+      targetPort: http
+      nodePort: 30083
+      protocol: TCP

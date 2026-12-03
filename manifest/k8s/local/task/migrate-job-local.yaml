@@ -1,0 +1,60 @@
+# 本地迁移 Job：不放入 kustomization，确认 Mac 上 MySQL 已启动后手动执行。
+#   kubectl -n rsz delete job task-migrate-local --ignore-not-found
+#   kubectl -n rsz apply -f manifest/k8s/local/task/migrate-job-local.yaml
+#   kubectl -n rsz logs -f job/task-migrate-local
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: task-migrate-local
+  namespace: rsz
+  labels:
+    app.kubernetes.io/name: task
+    app.kubernetes.io/instance: task-migrate-local
+    app.kubernetes.io/part-of: rsz
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: task
+        app.kubernetes.io/instance: task-migrate-local
+        app.kubernetes.io/part-of: rsz
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: task
+      # 镜像内 USER 为 10001；Secret 文件默认属 root:root、模式 0440，
+      # 必须设置 fsGroup 才能让 migrate 进程读到 config.prod.yaml。
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - name: config
+          secret:
+            secretName: task-config
+            defaultMode: 288
+            items:
+              - key: config.prod.yaml
+                path: config.prod.yaml
+      containers:
+        - name: migrate
+          image: rslytics/task:dev
+          imagePullPolicy: IfNotPresent
+          command: ["/app/migrate"]
+          args: ["up", "-e", "prod", "-a", "task"]
+          env:
+            - name: APP_ENV
+              value: "prod"
+            - name: APP_CONFIG_DIR
+              value: "/etc/rsz/task"
+            - name: TZ
+              value: "UTC"
+          volumeMounts:
+            - name: config
+              mountPath: /etc/rsz/task
+              readOnly: true

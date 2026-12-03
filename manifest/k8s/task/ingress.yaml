@@ -1,0 +1,54 @@
+# 使用集群共享的 ALB IngressClass "alb" 和共享 ALBConfig；
+# task-ingress-tls 是本服务独占的 TLS Secret，需单独创建。
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: task
+  namespace: rsz
+  labels:
+    app.kubernetes.io/name: task
+    app.kubernetes.io/instance: task-prod
+    app.kubernetes.io/part-of: rsz
+  annotations:
+    alb.ingress.kubernetes.io/healthcheck-path: "/v1/health"
+    alb.ingress.kubernetes.io/backend-protocol: "HTTP"
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: alb
+  tls:
+    - hosts:
+        - task.example.com
+      secretName: task-ingress-tls
+  rules:
+    - host: task.example.com
+      http:
+        paths:
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: task
+                port:
+                  number: 8003
+          - path: /api.json
+            pathType: Exact
+            backend:
+              service:
+                name: task
+                port:
+                  number: 8003
+          - path: /swagger
+            pathType: Prefix
+            backend:
+              service:
+                name: task
+                port:
+                  number: 8003
+          - path: /swagger-assets
+            pathType: Prefix
+            backend:
+              service:
+                name: task
+                port:
+                  number: 8003

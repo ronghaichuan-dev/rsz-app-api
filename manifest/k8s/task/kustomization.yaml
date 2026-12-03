@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: rsz
+
+# 共享基线：namespace rsz、ALB IngressClass / ALBConfig（后者见 ../base/albconfig.yaml.example）。
+# 共享 Secret：acr-registry（ACR 拉取凭据）在 rsz 命名空间只创建一次，所有服务复用。
+# 服务私有 Secret：task-config 需单独创建，见 secret.example.yaml。
+# migrate-job.yaml 故意不列入：每次发布前按需单独执行，避免 apply -k 触发迁移。
+resources:
+  - ../base
+  - serviceaccount.yaml
+  - service.yaml
+  - deployment.yaml
+  - ingress.yaml
+  - hpa.yaml
+  - pdb.yaml

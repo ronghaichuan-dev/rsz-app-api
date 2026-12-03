@@ -1,0 +1,10 @@
+.git
+.github
+.idea
+.workbuddy
+docs
+logs
+resource
+dist
+*.md
+config/*/config.dev.yaml

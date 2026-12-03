@@ -1,0 +1,14 @@
+# 本地镜像不推送 ACR：OrbStack 与 Kubernetes 共用容器引擎，docker build 后直接可用。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: task
+  namespace: rsz
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: task
+          image: rslytics/task:dev
+          imagePullPolicy: IfNotPresent

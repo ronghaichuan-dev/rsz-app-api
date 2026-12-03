@@ -1,0 +1,134 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: task
+  namespace: rsz
+  labels:
+    app.kubernetes.io/name: task
+    app.kubernetes.io/instance: task-prod
+    app.kubernetes.io/part-of: rsz
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 600
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: task
+      app.kubernetes.io/instance: task-prod
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: task
+        app.kubernetes.io/instance: task-prod
+        app.kubernetes.io/part-of: rsz
+      annotations:
+        kubectl.kubernetes.io/default-container: task
+    spec:
+      serviceAccountName: task
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      # acr-registry 为 rsz 命名空间下的共享 ACR 拉取凭据，由集群管理员统一创建。
+      imagePullSecrets:
+        - name: acr-registry
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: task
+              app.kubernetes.io/instance: task-prod
+      volumes:
+        - name: config
+          secret:
+            secretName: task-config
+            defaultMode: 288
+            items:
+              - key: config.prod.yaml
+                path: config.prod.yaml
+        - name: logs
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: uploads
+          emptyDir: {}
+      containers:
+        - name: task
+          image: <IMAGE>
+          imagePullPolicy: IfNotPresent
+          command: ["/app/task"]
+          # 显式传 -e prod，避免只依赖 APP_ENV 时被参数默认值覆盖。
+          args: ["-e", "prod"]
+          env:
+            - name: APP_ENV
+              value: "prod"
+            - name: APP_CONFIG_DIR
+              value: "/etc/rsz/task"
+            - name: TZ
+              value: "UTC"
+          ports:
+            - name: http
+              containerPort: 8003
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          startupProbe:
+            httpGet:
+              path: /v1/health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 3
+            timeoutSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /v1/health
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /v1/health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/rsz/task
+              readOnly: true
+            - name: logs
+              mountPath: /var/log/task
+            - name: tmp
+              mountPath: /tmp
+            - name: uploads
+              mountPath: /var/lib/task/uploads

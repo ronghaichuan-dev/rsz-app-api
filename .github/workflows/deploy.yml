@@ -1,5 +1,7 @@
 name: 按改动路径部署微服务
 
+# 注意：这是 systemd 单服务器发布流程。ACK/K8s 发布请使用 deploy-k8s.yml。
+
 on:
   push:
     branches: [main, test]

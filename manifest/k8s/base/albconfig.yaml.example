@@ -1,0 +1,30 @@
+# 集群共享的 ALB / IngressClass 示例，不属于任何单个服务。
+# 若创建 ACK 集群时已选择 ALB Ingress 并自动创建 AlbConfig/IngressClass，请勿重复 apply。
+# 仅在需要手动创建时使用：替换 vSwitchId 后执行 kubectl apply -f albconfig.yaml.example
+apiVersion: alibabacloud.com/v1
+kind: AlbConfig
+metadata:
+  name: alb
+spec:
+  config:
+    name: rsz-alb
+    addressType: Internet
+    zoneMappings:
+      - vSwitchId: <VSWITCH_ID_ZONE_A>
+      - vSwitchId: <VSWITCH_ID_ZONE_B>
+  listeners:
+    - port: 80
+      protocol: HTTP
+    - port: 443
+      protocol: HTTPS
+---
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: alb
+spec:
+  controller: ingress.k8s.alibabacloud/alb
+  parameters:
+    apiGroup: alibabacloud.com
+    kind: AlbConfig
+    name: alb

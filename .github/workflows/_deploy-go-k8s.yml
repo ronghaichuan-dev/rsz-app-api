@@ -1,0 +1,156 @@
+name: 部署 Go 微服务到 ACK（Kustomize）
+
+on:
+  workflow_call:
+    inputs:
+      service_name:
+        description: 服务名，对应 cmd/<service_name>
+        required: true
+        type: string
+      app_env:
+        description: 运行环境，dev / test / prod
+        required: true
+        type: string
+      deployment_environment:
+        description: GitHub Environment 名称，例如 production 或 test
+        required: true
+        type: string
+      namespace:
+        description: K8s 命名空间
+        required: false
+        type: string
+        default: rsz
+      image_repo:
+        description: ACR 镜像仓库路径，不含 registry 域名，例如 rsz/task
+        required: true
+        type: string
+      k8s_dir:
+        description: Kustomize overlay 目录，默认为 manifest/k8s/<service_name>
+        required: false
+        type: string
+        default: ""
+      platform:
+        description: 镜像架构，例如 linux/amd64 或 linux/arm64
+        required: false
+        type: string
+        default: linux/amd64
+      run_migration:
+        description: 部署前是否执行数据库迁移 Job
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      ACR_REGISTRY:
+        description: ACR 域名，例如 registry.ap-southeast-1.aliyuncs.com
+        required: true
+      ACR_USERNAME:
+        description: ACR 登录用户名
+        required: true
+      ACR_PASSWORD:
+        description: ACR 登录密码或访问令牌
+        required: true
+      ACK_KUBECONFIG:
+        description: ACK 集群 kubeconfig 的 base64 编码
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: 构建并部署 ${{ inputs.service_name }} 到 ACK
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.deployment_environment }}
+    env:
+      SERVICE_NAME: ${{ inputs.service_name }}
+      APP_ENV: ${{ inputs.app_env }}
+      NAMESPACE: ${{ inputs.namespace }}
+      IMAGE_REPO: ${{ inputs.image_repo }}
+      K8S_DIR: ${{ inputs.k8s_dir || format('manifest/k8s/{0}', inputs.service_name) }}
+      ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
+      IMAGE: ${{ secrets.ACR_REGISTRY }}/${{ inputs.image_repo }}:${{ github.sha }}
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Go 环境
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: 单元测试
+        run: go test ./...
+
+      - name: 安装 kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: 配置 Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: 登录 ACR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ secrets.ACR_REGISTRY }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+
+      - name: 构建并推送镜像
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: ${{ inputs.platform }}
+          push: true
+          tags: |
+            ${{ env.IMAGE }}
+            ${{ secrets.ACR_REGISTRY }}/${{ inputs.image_repo }}:${{ inputs.app_env }}
+
+      - name: 配置 kubeconfig
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.kube"
+          printf '%s' "${{ secrets.ACK_KUBECONFIG }}" | base64 -d > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+          kubectl config current-context
+
+      - name: 替换 Kustomize 镜像占位符
+        run: |
+          set -euo pipefail
+          grep -rl '<IMAGE>' "$K8S_DIR" --include='*.yaml' | while read -r file; do
+            sed -i "s|<IMAGE>|${IMAGE}|g" "$file"
+          done
+          grep -R 'image:' "$K8S_DIR" --include='*.yaml' | head -20
+
+      - name: 渲染清单并检查
+        run: kubectl kustomize "$K8S_DIR" > /tmp/k8s-rendered.yaml
+
+      - name: 部署到 ACK
+        run: |
+          set -euo pipefail
+          kubectl apply -k "$K8S_DIR"
+          kubectl -n "$NAMESPACE" rollout status "deployment/${SERVICE_NAME}" --timeout=5m
+
+      - name: 执行数据库迁移（按需）
+        if: ${{ inputs.run_migration }}
+        run: |
+          set -euo pipefail
+          JOB_NAME="${SERVICE_NAME}-migrate"
+          if [ -f "$K8S_DIR/migrate-job.yaml" ]; then
+            kubectl -n "$NAMESPACE" delete job "$JOB_NAME" --ignore-not-found
+            kubectl -n "$NAMESPACE" apply -f "$K8S_DIR/migrate-job.yaml"
+            kubectl -n "$NAMESPACE" wait --for=condition=complete "job/${JOB_NAME}" --timeout=10m
+          else
+            echo "未找到 $K8S_DIR/migrate-job.yaml，跳过迁移"
+          fi
+
+      - name: 验证端点
+        run: |
+          kubectl -n "$NAMESPACE" get endpoints "$SERVICE_NAME"
+          kubectl -n "$NAMESPACE" get pods -l "app.kubernetes.io/name=${SERVICE_NAME}"
+
+      - name: 失败时回滚
+        if: failure()
+        run: |
+          kubectl -n "$NAMESPACE" rollout undo "deployment/${SERVICE_NAME}" || true

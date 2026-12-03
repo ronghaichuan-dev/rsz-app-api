@@ -3,3 +3,7 @@ resource/
 config/*/config.dev.yaml
 .workbuddy/
 logs/
+manifest/k8s/**/secret.yaml
+manifest/k8s/**/secret-local.yaml
+manifest/k8s/**/config.prod.yaml
+manifest/k8s/**/dockerconfigjson
