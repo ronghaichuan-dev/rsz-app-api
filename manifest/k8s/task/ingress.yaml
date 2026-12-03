@@ -18,10 +18,10 @@ spec:
   ingressClassName: alb
   tls:
     - hosts:
-        - task.example.com
+        - task.rszai.com
       secretName: task-ingress-tls
   rules:
-    - host: task.example.com
+    - host: task.rszai.com
       http:
         paths:
           - path: /v1

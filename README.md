@@ -398,6 +398,26 @@ base64 -i ~/.kube/config | tr -d '\n'
 
 建议使用专用 RAM 用户：只授予目标 ACR 仓库推送权限和 ACK 集群的部署权限，不要用主账号密钥。
 
+### 部署模式切换开关
+
+两套工作流通过仓库变量 `DEPLOY_MODE` 互斥：
+
+| `DEPLOY_MODE` | `deploy.yml`（systemd） | `deploy-k8s.yml`（ACK/K8s） |
+| --- | --- | --- |
+| `systemd` 或未设置 | 生效，push 时自动发布 | 跳过 |
+| `k8s` | 跳过 | 生效，可手动触发 |
+
+设置位置：GitHub 仓库 → Settings → Secrets and variables → Actions → Variables → New repository variable，Name 填 `DEPLOY_MODE`，Value 填 `k8s`。
+
+两个手动工作流都增加了 `force` 输入，可临时忽略开关执行单次发布，方便切换前后验证。
+
+推荐切换顺序：
+
+1. 先按上文配置 ACR / ACK Secrets，并手动触发一次 K8s 工作流（勾选 `force`）验证。
+2. 在集群里准备好 `task-config`、`acr-registry` 两个 Secret。
+3. 把 `DEPLOY_MODE` 改为 `k8s`。
+4. 之后 `main` / `test` push 不再触发 systemd 发布，统一走 K8s 工作流。
+
 ### 发布步骤
 
 1. 打开 Actions → **部署微服务到 ACK（K8s）** → Run workflow。

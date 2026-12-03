@@ -1,7 +1,8 @@
 name: 部署微服务到 ACK（K8s）
 
-# 与现有 deploy.yml（systemd 单服务器发布）并存。
-# 切换生产到 K8s 后，可停用 deploy.yml 或改为只保留 test 环境。
+# 与现有 deploy.yml（systemd 单服务器发布）通过仓库变量 DEPLOY_MODE 互斥切换。
+# DEPLOY_MODE=systemd（或未设置）：deploy.yml 生效，本工作流跳过。
+# DEPLOY_MODE=k8s：本工作流生效，deploy.yml 跳过。
 on:
   workflow_dispatch:
     inputs:
@@ -22,6 +23,11 @@ on:
         type: boolean
         required: false
         default: false
+      force:
+        description: 忽略 DEPLOY_MODE 开关，强制执行 K8s 发布
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: deploy-k8s-${{ inputs.environment }}
@@ -32,7 +38,7 @@ permissions:
 
 jobs:
   deploy-task:
-    if: ${{ inputs.service == 'all' || inputs.service == 'task' }}
+    if: ${{ (vars.DEPLOY_MODE == 'k8s' || inputs.force) && (inputs.service == 'all' || inputs.service == 'task') }}
     name: 部署 task 到 ${{ inputs.environment }}
     uses: ./.github/workflows/_deploy-go-k8s.yml
     with:
@@ -48,7 +54,7 @@ jobs:
 
   # 后续新增服务时复制上面的 job，只需改 service_name / image_repo / k8s_dir。
   # deploy-kids:
-  #   if: ${{ inputs.service == 'all' || inputs.service == 'kids' }}
+  #   if: ${{ (vars.DEPLOY_MODE == 'k8s' || inputs.force) && (inputs.service == 'all' || inputs.service == 'kids') }}
   #   uses: ./.github/workflows/_deploy-go-k8s.yml
   #   with:
   #     service_name: kids

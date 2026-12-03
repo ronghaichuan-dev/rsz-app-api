@@ -8,7 +8,7 @@ metadata:
     app.kubernetes.io/instance: task-prod
     app.kubernetes.io/part-of: rsz
 spec:
-  replicas: 3
+  replicas: 2
   revisionHistoryLimit: 5
   progressDeadlineSeconds: 600
   strategy:
