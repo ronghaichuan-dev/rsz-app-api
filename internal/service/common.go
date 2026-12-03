@@ -10,6 +10,7 @@ import (
 	"io"
 	commonlogin "rslytics-app-api/internal/common/login"
 	commonoss "rslytics-app-api/internal/common/oss"
+	commonupload "rslytics-app-api/internal/common/upload"
 )
 
 type (
@@ -20,6 +21,8 @@ type (
 		LoginGuest(ctx context.Context, cfg commonlogin.Config, in commonlogin.Input, opts ...commonlogin.Option) (*commonlogin.Output, error)
 		// PutObject 后端代理上传文件流到 OSS，objectKey 由调用方生成。
 		PutObject(ctx context.Context, cfg commonoss.Config, objectKey string, reader io.Reader, size int64, contentType string) error
+		// StoreFile 按配置的 provider 保存文件（oss/local），返回可访问 URL。
+		StoreFile(ctx context.Context, cfg commonupload.Config, objectKey string, reader io.Reader, size int64, contentType string) (string, error)
 	}
 )
 

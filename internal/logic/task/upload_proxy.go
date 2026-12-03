@@ -2,7 +2,6 @@ package task
 
 import (
 	"context"
-	"fmt"
 	"mime"
 	"path/filepath"
 	"strings"
@@ -14,12 +13,14 @@ import (
 
 	v1 "rslytics-app-api/internal/api/task/v1"
 	commonoss "rslytics-app-api/internal/common/oss"
+	commonupload "rslytics-app-api/internal/common/upload"
 	"rslytics-app-api/internal/service"
 	"rslytics-app-api/internal/utils"
 )
 
-// UploadFile 后端代理上传图片到 OSS。
-// 前端把文件以 multipart/form-data 提交到本接口，后端转存 OSS 并登记元数据，返回可用于 photoAssetId 的 fileId。
+// UploadFile 后端代理上传图片。
+// 前端把文件以 multipart/form-data 提交到本接口，后端按 upload.provider 配置转存到 OSS 或本地目录，
+// 并登记元数据，返回可用于 photoAssetId 的 fileId 和可访问 URL。
 func (s *sTask) UploadFile(ctx context.Context, in v1.FileUploadReq) (*v1.FileUploadOutput, error) {
 	userId, err := currentUserId(ctx)
 	if err != nil {
@@ -63,17 +64,10 @@ func (s *sTask) UploadFile(ctx context.Context, in v1.FileUploadReq) (*v1.FileUp
 	}
 	defer reader.Close()
 
-	cfg := ossConfig(ctx)
-	if err = service.Common().PutObject(ctx, cfg, objectKey, reader, size, contentType); err != nil {
+	fileUrl, err := service.Common().StoreFile(ctx, uploadConfig(ctx), objectKey, reader, size, contentType)
+	if err != nil {
 		return nil, err
 	}
-
-	// 拼接可访问 URL 并登记元数据。
-	endpoint := strings.TrimSpace(cfg.Endpoint)
-	if endpoint == "" {
-		endpoint = fmt.Sprintf("https://%s.%s.aliyuncs.com", cfg.Bucket, cfg.Region)
-	}
-	fileUrl := strings.TrimRight(endpoint, "/") + "/" + objectKey
 
 	id, err := saveUploadRecord(ctx, userId, in.MemberId, usageType, fileUrl, in.File.Filename, contentType, uint64(size))
 	if err != nil {
@@ -82,16 +76,26 @@ func (s *sTask) UploadFile(ctx context.Context, in v1.FileUploadReq) (*v1.FileUp
 	return &v1.FileUploadOutput{FileId: utils.Uint64String(id), FileUrl: fileUrl}, nil
 }
 
-// ossConfig 从 task 服务配置构造 OSS 配置。
-func ossConfig(ctx context.Context) commonoss.Config {
-	return commonoss.Config{
-		Region:          g.Cfg().MustGet(ctx, "oss.region", "").String(),
-		Bucket:          g.Cfg().MustGet(ctx, "oss.bucket", "").String(),
-		Endpoint:        g.Cfg().MustGet(ctx, "oss.endpoint", "").String(),
-		AccessKeyId:     g.Cfg().MustGet(ctx, "oss.accessKeyId", "").String(),
-		AccessKeySecret: g.Cfg().MustGet(ctx, "oss.accessKeySecret", "").String(),
-		Service:         "task",
-		MaxObjectSize:   maxUploadFileSize,
+// uploadConfig 从 task 服务配置构造统一上传配置。
+func uploadConfig(ctx context.Context) commonupload.Config {
+	provider := strings.ToLower(strings.TrimSpace(g.Cfg().MustGet(ctx, "upload.provider", commonupload.ProviderOSS).String()))
+	if provider != commonupload.ProviderLocal {
+		provider = commonupload.ProviderOSS
+	}
+	return commonupload.Config{
+		Provider: provider,
+		OSS: commonoss.Config{
+			Region:          g.Cfg().MustGet(ctx, "oss.region", "").String(),
+			Bucket:          g.Cfg().MustGet(ctx, "oss.bucket", "").String(),
+			Endpoint:        g.Cfg().MustGet(ctx, "oss.endpoint", "").String(),
+			AccessKeyId:     g.Cfg().MustGet(ctx, "oss.accessKeyId", "").String(),
+			AccessKeySecret: g.Cfg().MustGet(ctx, "oss.accessKeySecret", "").String(),
+			Service:         "task",
+			MaxObjectSize:   maxUploadFileSize,
+		},
+		LocalDir:       strings.TrimSpace(g.Cfg().MustGet(ctx, "upload.local.dir", "").String()),
+		LocalUrlPrefix: strings.TrimSpace(g.Cfg().MustGet(ctx, "upload.local.urlPrefix", "").String()),
+		MaxObjectSize:  maxUploadFileSize,
 	}
 }
 

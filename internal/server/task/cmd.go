@@ -59,6 +59,8 @@ var Main = gcmd.Command{
 		// 本地化 Swagger UI：提供 Redoc 静态脚本并使用自定义模板，避免依赖外部 CDN。
 		s.AddStaticPath("/swagger-assets", "manifest/static")
 		s.SetSwaggerUITemplate(swaggerUITemplate)
+		// 本地上传模式下挂载图片静态目录，使 urlPrefix 指向的地址可直接访问。
+		registerLocalUploadStatic(ctx, s)
 		// 限时任务惩罚定时任务：每分钟扫描超时未完成的任务并扣惩罚星。
 		// AddSingleton 保证单进程只有一个实例；多实例部署由数据库 CAS 保证幂等。
 		if _, err := gcron.AddSingleton(ctx, "0 * * * * *", func(cronCtx context.Context) {

@@ -117,7 +117,7 @@ type (
 		// 退还当初发放的完成奖励星星，清理完成/取消审计记录，并通知被分配成员。
 		// 仅 owner/administrator 可操作；成员本人撤销完成请走 CancelTask。
 		ResetTask(ctx context.Context, in v1.TaskResetReq) (*v1.TaskResetOutput, error)
-		// UploadFile 后端代理上传图片到 OSS，前端以 multipart/form-data 提交。
+		// UploadFile 后端代理上传图片（按 upload.provider 走 OSS 或本地），前端以 multipart/form-data 提交。
 		UploadFile(ctx context.Context, in v1.FileUploadReq) (*v1.FileUploadOutput, error)
 		// RegisterFile 登记客户端已直传到对象存储的文件元数据。
 		// 后端只存元数据，不承载文件二进制流量；归属上传者本人，可选关联其所在圈子的成员。

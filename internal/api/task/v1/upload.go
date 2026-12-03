@@ -7,7 +7,7 @@ import (
 
 // FileUploadReq 是后端代理上传图片的请求（multipart/form-data）。
 type FileUploadReq struct {
-	g.Meta    `path:"/files/upload" method:"post" mime:"multipart/form-data" tags:"任务积分文件" summary:"上传图片（后端代理OSS）"`
+	g.Meta    `path:"/files/upload" method:"post" mime:"multipart/form-data" tags:"任务积分文件" summary:"上传图片（后端代理，OSS或本地）"`
 	File      *ghttp.UploadFile `json:"file" type:"file" dc:"图片文件，字段名file，仅jpeg/png/webp/heic/heif，上限10MB"`
 	UsageType string            `json:"usageType" v:"required|in:avatar,task_photo,reward" dc:"用途：avatar头像/task_photo任务照片/reward奖励照片"`
 	MemberId  uint64            `json:"memberId" dc:"关联圈内成员编号，0表示不关联"`

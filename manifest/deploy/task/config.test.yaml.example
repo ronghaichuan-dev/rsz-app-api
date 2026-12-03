@@ -39,6 +39,13 @@ features:
   uploadLimitEnabled: true
   maxUploadsPerUserPerDay: 100
 
+# 统一上传配置：默认 oss；改为 local 时需配置本地目录与 URL 前缀，并在 Nginx 增加静态映射
+upload:
+  provider: "oss"
+  local:
+    dir: "/opt/rsz/task/resource/uploads"
+    urlPrefix: "https://<域名>/uploads"
+
 # 阿里云国际版 OSS（后端代理上传）；仅在服务器私有配置填写真实密钥。
 oss:
   region: ""
