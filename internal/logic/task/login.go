@@ -91,34 +91,27 @@ func (s *sTask) findAccountByDevice(ctx context.Context, tx gdb.TX, deviceId str
 func (s *sTask) loginGuest(ctx context.Context, deviceId string) (*v1.LoginOutput, error) {
 	var out *v1.LoginOutput
 	err := utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
-		account, err := s.findGuestByDevice(ctx, tx, deviceId)
+		account, err := s.createAccount(ctx, tx, map[string]any{
+			"audit_id":     utils.GenerateAuditId(),
+			"account_type": consts.TaskAccountGuest,
+			"display_name": "Guest",
+			"device_id":    deviceId,
+		})
 		if err != nil {
+			// 唯一键冲突：同一设备已被并发请求创建，重试读取。
+			if isDuplicateKeyErr(err) {
+				account, err = s.findGuestByDevice(ctx, tx, deviceId)
+				if err != nil {
+					return err
+				}
+				if account != nil {
+					out, err = s.issueSession(ctx, tx, account)
+					return err
+				}
+			}
 			return err
 		}
-		if account == nil {
-			account, err = s.createAccount(ctx, tx, map[string]any{
-				"audit_id":     utils.GenerateAuditId(),
-				"account_type": consts.TaskAccountGuest,
-				"display_name": "Guest",
-				"device_id":    deviceId,
-			})
-			if err != nil {
-				// 唯一键冲突：同一设备已被并发请求创建，重试读取。
-				if isDuplicateKeyErr(err) {
-					account, err = s.findGuestByDevice(ctx, tx, deviceId)
-					if err != nil {
-						return err
-					}
-					if account != nil {
-						out, err = s.issueSession(ctx, tx, account)
-						return err
-					}
-				}
-				return err
-			}
-		}
-		out, err = s.issueSession(ctx, tx, account)
-		return err
+		return nil
 	})
 	return out, err
 }
@@ -139,51 +132,27 @@ func (s *sTask) loginOAuth(ctx context.Context, provider, deviceId, identityToke
 	}
 	var out *v1.LoginOutput
 	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
-		account, err := s.findAccountByBinding(ctx, tx, provider, identity.OpenId)
+		account, err := s.createAccount(ctx, tx, map[string]any{
+			"audit_id":     utils.GenerateAuditId(),
+			"account_type": provider,
+			"display_name": utils.DefaultString(identity.Nickname, utils.DefaultProviderName(provider)),
+			"avatar_url":   identity.Avatar,
+			"device_id":    deviceId,
+			"email":        identity.Email,
+		})
 		if err != nil {
 			return err
 		}
-		if account == nil {
-			guest, err := s.findGuestByDevice(ctx, tx, deviceId)
-			if err != nil {
-				return err
-			}
-			if guest != nil {
-				if _, err = tx.Model(consts.TaskAccountTable).Ctx(ctx).Where("id", guest["id"]).Data(map[string]any{
-					"account_type": provider,
-					"display_name": utils.DefaultString(identity.Nickname, guest["display_name"].String()),
-					"avatar_url":   identity.Avatar,
-					"email":        identity.Email,
-				}).Update(); err != nil {
-					return err
-				}
-				account = guest
-			} else {
-				account, err = s.createAccount(ctx, tx, map[string]any{
-					"audit_id":     utils.GenerateAuditId(),
-					"account_type": provider,
-					"display_name": utils.DefaultString(identity.Nickname, utils.DefaultProviderName(provider)),
-					"avatar_url":   identity.Avatar,
-					"device_id":    deviceId,
-					"email":        identity.Email,
-				})
-				if err != nil {
-					return err
-				}
-			}
-			if _, err = tx.Model(consts.TaskAccountBindingTable).Ctx(ctx).Data(map[string]any{
-				"user_id":      account["id"],
-				"provider":     provider,
-				"provider_sub": identity.OpenId,
-				"device_id":    deviceId,
-			}).Insert(); err != nil {
-				return err
-			}
-		} else if _, err = tx.Model(consts.TaskAccountTable).Ctx(ctx).Where("id", account["id"]).Data(map[string]any{
-			"device_id": deviceId,
-		}).Update(); err != nil {
+
+		if _, err = tx.Model(consts.TaskAccountBindingTable).Ctx(ctx).Data(map[string]any{
+			"user_id":      account["id"],
+			"provider":     provider,
+			"provider_sub": identity.OpenId,
+			"device_id":    deviceId,
+		}).Insert(); err != nil {
 			return err
 		}
+
 		out, err = s.issueSession(ctx, tx, account)
 		return err
 	})
@@ -199,21 +168,16 @@ func (s *sTask) loginInvite(ctx context.Context, deviceId, inviteCode string) (*
 	}
 	var out *v1.LoginOutput
 	err := utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
-		account, err := s.findGuestByDevice(ctx, tx, deviceId)
+		account, err := s.createAccount(ctx, tx, map[string]any{
+			"audit_id":     utils.GenerateAuditId(),
+			"account_type": consts.TaskAccountInvite,
+			"display_name": "Member",
+			"device_id":    deviceId,
+		})
 		if err != nil {
 			return err
 		}
-		if account == nil {
-			account, err = s.createAccount(ctx, tx, map[string]any{
-				"audit_id":     utils.GenerateAuditId(),
-				"account_type": consts.TaskAccountInvite,
-				"display_name": "Member",
-				"device_id":    deviceId,
-			})
-			if err != nil {
-				return err
-			}
-		}
+
 		userId := account["id"].Uint64()
 		if _, err = s.resolveInvitationJoin(ctx, tx, inviteCode, userId, account["display_name"].String()); err != nil {
 			return err

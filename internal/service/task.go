@@ -69,6 +69,7 @@ type (
 		// CreateReward 创建奖励并保存可兑换成员分配。
 		CreateReward(ctx context.Context, in v1.RewardCreateReq) (*v1.RewardCreateOutput, error)
 		// UpdateReward 管理员编辑奖励：更新奖励定义并按入参重建可兑换成员分配。
+		// 已发生的兑换记录与星星流水不随编辑变更，保持历史账目不变。
 		UpdateReward(ctx context.Context, in v1.RewardUpdateReq) (*v1.RewardUpdateOutput, error)
 		// ListRewards 查询圈子奖励列表。
 		ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.RewardListOutput, error)
@@ -110,6 +111,7 @@ type (
 		// UpdateTask 更新任务配置并重建成员分配。
 		UpdateTask(ctx context.Context, in v1.TaskUpdateReq) (*v1.TaskUpdateOutput, error)
 		// DeleteTask 管理员删除任务：软删任务定义，实例与星星流水保留作为历史账目。
+		// 列表、详情、完成/取消/重置、惩罚与到期提醒均按 status=1 过滤，删除后不再可操作。
 		DeleteTask(ctx context.Context, in v1.TaskDeleteReq) (*v1.TaskDeleteOutput, error)
 		// ListTasks 查询任务实例列表，可按成员、标签、日期和状态筛选。
 		ListTasks(ctx context.Context, in v1.TaskListReq) (*v1.TaskListOutput, error)
@@ -121,11 +123,13 @@ type (
 		// 退还当初发放的完成奖励星星，清理完成/取消审计记录，并通知被分配成员。
 		// 仅 owner/administrator 可操作；成员本人撤销完成请走 CancelTask。
 		ResetTask(ctx context.Context, in v1.TaskResetReq) (*v1.TaskResetOutput, error)
-		// UploadFile 后端代理上传图片（按 upload.provider 走 OSS 或本地），前端以 multipart/form-data 提交。
-		UploadFile(ctx context.Context, in v1.FileUploadReq) (*v1.FileUploadOutput, error)
 		// RegisterFile 登记客户端已直传到对象存储的文件元数据。
 		// 后端只存元数据，不承载文件二进制流量；归属上传者本人，可选关联其所在圈子的成员。
 		RegisterFile(ctx context.Context, in v1.FileRegisterReq) (*v1.FileRegisterOutput, error)
+		// UploadFile 后端代理上传图片。
+		// 前端把文件以 multipart/form-data 提交到本接口，后端按 upload.provider 配置转存到 OSS 或本地目录，
+		// 并登记元数据，返回可用于 photoAssetId 的 fileId 和可访问 URL。
+		UploadFile(ctx context.Context, in v1.FileUploadReq) (*v1.FileUploadOutput, error)
 	}
 )
 
