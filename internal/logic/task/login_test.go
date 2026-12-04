@@ -27,3 +27,22 @@ func TestLoginRejectsUnsupportedType(t *testing.T) {
 		t.Fatal("unsupported login type should fail")
 	}
 }
+
+// TestLoginAcceptsAllSupportedTypes 验证四种登录方式均通过入口校验，
+// 设备优先复用不会把合法登录方式误判为不支持。
+func TestLoginAcceptsAllSupportedTypes(t *testing.T) {
+	s := New()
+	ctx := context.Background()
+	for _, loginType := range []string{
+		consts.TaskAccountGuest,
+		consts.TaskAccountGoogle,
+		consts.TaskAccountApple,
+		consts.TaskAccountInvite,
+	} {
+		_, err := s.Login(ctx, v1.UserLoginReq{LoginType: loginType, DeviceId: ""})
+		if err == nil || err.Error() != "deviceId is required" {
+			// 不依赖数据库：缺少 deviceId 时应先报参数错误，而不是 unsupported login type。
+			t.Errorf("loginType=%s: expected deviceId validation, got %v", loginType, err)
+		}
+	}
+}

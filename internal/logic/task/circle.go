@@ -188,6 +188,40 @@ func saveCircleSelectionTx(ctx context.Context, tx gdb.TX, userId, circleId uint
 	return err
 }
 
+// ensureCurrentCircleTx 登录时确保当前圈子可用：已选择且仍有效则保持不变，
+// 未选择或所选圈子已解散/不再是成员时，自动取用户所在的一个有效圈子（取编号最小的）。
+func (s *sTask) ensureCurrentCircleTx(ctx context.Context, tx gdb.TX, userId uint64) error {
+	selected, err := tx.Model(consts.TaskCircleSelectionTable+" s").Ctx(ctx).
+		LeftJoin(consts.TaskCircleTable+" c", "c.id = s.circle_id").
+		LeftJoin(consts.TaskCircleMemberTable+" m", "m.circle_id = s.circle_id AND m.user_id = s.user_id").
+		Fields("s.circle_id").
+		Where("s.user_id", userId).
+		Where("c.status", 1).
+		Where("c.deleted_at", 0).
+		Where("m.status", 1).One()
+	if err != nil {
+		return err
+	}
+	if !selected.IsEmpty() && selected["circle_id"].Uint64() > 0 {
+		return nil
+	}
+	member, err := tx.Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
+		LeftJoin(consts.TaskCircleTable+" c", "c.id = m.circle_id").
+		Fields("m.circle_id").
+		Where("m.user_id", userId).
+		Where("m.status", 1).
+		Where("c.status", 1).
+		Where("c.deleted_at", 0).
+		OrderAsc("c.id").One()
+	if err != nil {
+		return err
+	}
+	if member.IsEmpty() {
+		return nil
+	}
+	return saveCircleSelectionTx(ctx, tx, userId, member["circle_id"].Uint64())
+}
+
 // createCircleMember 在事务内创建圈子成员记录并返回成员编号。
 func (s *sTask) createCircleMember(ctx context.Context, tx gdb.TX, circleId, userId uint64, role, displayName, gender, avatarUrl, avatarStyle string) (uint64, error) {
 	role = strings.TrimSpace(role)

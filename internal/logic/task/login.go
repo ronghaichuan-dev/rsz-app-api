@@ -23,15 +23,66 @@ func (s *sTask) Login(ctx context.Context, in v1.UserLoginReq) (*v1.LoginOutput,
 	}
 
 	switch loginType {
+	case consts.TaskAccountGuest, consts.TaskAccountGoogle, consts.TaskAccountApple, consts.TaskAccountInvite:
+	default:
+		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "unsupported login type")
+	}
+
+	// 设备优先：同一设备已有账号时，无论本次使用哪种登录方式都直接复用该账号。
+	// 这样首次邀请码登录的用户后续用 guest/google/apple/invite 都能回到同一账号，
+	// 且不受邀请码已失效、identityToken 已过期等因素影响。
+	out, err := s.loginByDevice(ctx, deviceId)
+	if err != nil {
+		return nil, err
+	}
+	if out != nil {
+		return out, nil
+	}
+
+	// 设备首次登录：按所选方式创建账号。
+	switch loginType {
 	case consts.TaskAccountGuest:
 		return s.loginGuest(ctx, deviceId)
 	case consts.TaskAccountGoogle, consts.TaskAccountApple:
 		return s.loginOAuth(ctx, loginType, deviceId, in.IdentityToken)
-	case consts.TaskAccountInvite:
-		return s.loginInvite(ctx, deviceId, in.InviteCode)
 	default:
-		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "unsupported login type")
+		return s.loginInvite(ctx, deviceId, in.InviteCode)
 	}
+}
+
+// loginByDevice 在设备已绑定账号时直接复用登录；设备无账号时返回 (nil, nil)，
+// 由调用方按登录方式走首次创建流程。
+func (s *sTask) loginByDevice(ctx context.Context, deviceId string) (*v1.LoginOutput, error) {
+	var out *v1.LoginOutput
+	err := utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		account, err := s.findAccountByDevice(ctx, tx, deviceId)
+		if err != nil {
+			return err
+		}
+		if account == nil {
+			return nil
+		}
+		out, err = s.issueSession(ctx, tx, account)
+		return err
+	})
+	return out, err
+}
+
+// findAccountByDevice 按设备编号查询任一类型的有效账号（含 guest/invite/google/apple）。
+// 账号是设备的身份锚点，因此不限制 account_type。
+func (s *sTask) findAccountByDevice(ctx context.Context, tx gdb.TX, deviceId string) (gdb.Record, error) {
+	record, err := tx.Model(consts.TaskAccountTable).Ctx(ctx).
+		Where("device_id", deviceId).
+		Where("status", 1).
+		Where("deleted_at", 0).
+		OrderAsc("id").One()
+	if err != nil {
+		return nil, err
+	}
+	if record.IsEmpty() {
+		return nil, nil
+	}
+	return record, nil
 }
 
 // loginGuest 创建或复用同设备游客账号。
@@ -220,6 +271,10 @@ func (s *sTask) issueSession(ctx context.Context, tx gdb.TX, account gdb.Record)
 		return nil, gerror.NewCode(gcode.CodeInternalError, "account not found")
 	}
 	userId := account["id"].Uint64()
+	// 登录即确保有一个可用的当前圈子：未选择或已失效时自动取用户所在的一个有效圈子。
+	if err := s.ensureCurrentCircleTx(ctx, tx, userId); err != nil {
+		return nil, err
+	}
 	expiresAt := utils.NowUTC().Add(consts.DefaultAccessTokenTTL)
 	token, err := utils.GenerateTaskJWT(userId, expiresAt.Unix(), commonlogin.SecretFromConfig(ctx))
 	if err != nil {
