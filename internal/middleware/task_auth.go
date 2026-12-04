@@ -7,6 +7,7 @@ import (
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/os/glog"
 
 	"rslytics-app-api/internal/consts"
 	"rslytics-app-api/internal/utils"
@@ -23,6 +24,7 @@ func TaskJWT(r *ghttp.Request) {
 		r.SetError(gerror.NewCode(gcode.CodeNotAuthorized, "authorization token is required"))
 		return
 	}
+	glog.Infof(r.Context(), "token:%s", token)
 	secret := g.Cfg().MustGet(r.Context(), "auth.jwt.secret", consts.DefaultJWTSecret).String()
 	claims, err := utils.ParseJWT(token, secret)
 	if err != nil {

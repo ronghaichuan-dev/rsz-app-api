@@ -15,7 +15,7 @@ database:
   default:
     link: "mysql:root:password@tcp(127.0.0.1:3306)/rslytics_kids?loc=Local&parseTime=true"
     charset: "utf8mb4"
-    debug: false
+    debug: true
 
 auth:
   jwt:

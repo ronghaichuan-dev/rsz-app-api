@@ -19,7 +19,7 @@ database:
     charset: "utf8mb4"
     maxOpen: 100
     maxIdle: 30
-    debug: false
+    debug: true
 
 auth:
   jwt:
