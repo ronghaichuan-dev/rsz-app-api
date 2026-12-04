@@ -34,7 +34,8 @@ func (s *sTask) ResetTask(ctx context.Context, in v1.TaskResetReq) (*v1.TaskRese
 		if status != consts.TaskOccurrenceCompleted && status != consts.TaskOccurrenceCancelled {
 			return gerror.NewCode(gcode.CodeInvalidParameter, "task occurrence is not finished")
 		}
-		definition, err := tx.Model(consts.TaskDefinitionTable).Ctx(ctx).Where("id", occurrence["task_id"]).One()
+		definition, err := tx.Model(consts.TaskDefinitionTable).Ctx(ctx).
+			Where("id", occurrence["task_id"]).Where("status", 1).Where("deleted_at", 0).One()
 		if err != nil {
 			return err
 		}

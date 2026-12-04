@@ -68,6 +68,8 @@ type (
 		NotifyDueSoonTasks(ctx context.Context) error
 		// CreateReward 创建奖励并保存可兑换成员分配。
 		CreateReward(ctx context.Context, in v1.RewardCreateReq) (*v1.RewardCreateOutput, error)
+		// UpdateReward 管理员编辑奖励：更新奖励定义并按入参重建可兑换成员分配。
+		UpdateReward(ctx context.Context, in v1.RewardUpdateReq) (*v1.RewardUpdateOutput, error)
 		// ListRewards 查询圈子奖励列表。
 		ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.RewardListOutput, error)
 		// RedeemReward 兑换奖励，在事务内校验余额和重复周期并扣减星星。
@@ -107,6 +109,8 @@ type (
 		CreateTask(ctx context.Context, in v1.TaskCreateReq) (*v1.TaskCreateOutput, error)
 		// UpdateTask 更新任务配置并重建成员分配。
 		UpdateTask(ctx context.Context, in v1.TaskUpdateReq) (*v1.TaskUpdateOutput, error)
+		// DeleteTask 管理员删除任务：软删任务定义，实例与星星流水保留作为历史账目。
+		DeleteTask(ctx context.Context, in v1.TaskDeleteReq) (*v1.TaskDeleteOutput, error)
 		// ListTasks 查询任务实例列表，可按成员、标签、日期和状态筛选。
 		ListTasks(ctx context.Context, in v1.TaskListReq) (*v1.TaskListOutput, error)
 		// CompleteTask 完成任务，在事务内写完成记录并增加星星。

@@ -75,6 +75,11 @@ func (c *Controller) UpdateTask(ctx context.Context, req *v1.TaskUpdateReq) (*v1
 	return service.Task().UpdateTask(ctx, *req)
 }
 
+// DeleteTask 处理删除任务请求。
+func (c *Controller) DeleteTask(ctx context.Context, req *v1.TaskDeleteReq) (*v1.TaskDeleteOutput, error) {
+	return service.Task().DeleteTask(ctx, *req)
+}
+
 // ListTasks 处理任务列表请求。
 func (c *Controller) ListTasks(ctx context.Context, req *v1.TaskListReq) (*v1.TaskListOutput, error) {
 	return service.Task().ListTasks(ctx, *req)
@@ -113,6 +118,11 @@ func (c *Controller) GetStarRanking(ctx context.Context, req *v1.StarRankingReq)
 // CreateReward 处理创建奖励请求。
 func (c *Controller) CreateReward(ctx context.Context, req *v1.RewardCreateReq) (*v1.RewardCreateOutput, error) {
 	return service.Task().CreateReward(ctx, *req)
+}
+
+// UpdateReward 处理编辑奖励请求。
+func (c *Controller) UpdateReward(ctx context.Context, req *v1.RewardUpdateReq) (*v1.RewardUpdateOutput, error) {
+	return service.Task().UpdateReward(ctx, *req)
 }
 
 // ListRewards 处理奖励列表请求。

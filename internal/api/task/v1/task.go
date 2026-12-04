@@ -57,6 +57,17 @@ type TaskUpdateOutput struct {
 	TaskId uint64 `json:"taskId" dc:"任务编号"`
 }
 
+// TaskDeleteReq 是删除任务请求。
+type TaskDeleteReq struct {
+	g.Meta `path:"/tasks/{taskId}" method:"delete" tags:"任务积分任务" summary:"删除任务"`
+	TaskId uint64 `json:"taskId" v:"required|min:1" dc:"任务编号"`
+}
+
+// TaskDeleteOutput 是删除任务业务输出。
+type TaskDeleteOutput struct {
+	TaskId uint64 `json:"taskId" dc:"任务编号"`
+}
+
 // TaskListReq 是任务列表请求。
 type TaskListReq struct {
 	g.Meta    `path:"/tasks" method:"get" tags:"任务积分任务" summary:"查询任务列表"`

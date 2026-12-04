@@ -214,6 +214,44 @@ func (s *sTask) UpdateTask(ctx context.Context, in v1.TaskUpdateReq) (*v1.TaskUp
 	return &v1.TaskUpdateOutput{TaskId: in.TaskId}, nil
 }
 
+// DeleteTask 管理员删除任务：软删任务定义，实例与星星流水保留作为历史账目。
+// 列表、详情、完成/取消/重置、惩罚与到期提醒均按 status=1 过滤，删除后不再可操作。
+func (s *sTask) DeleteTask(ctx context.Context, in v1.TaskDeleteReq) (*v1.TaskDeleteOutput, error) {
+	userId, err := currentUserId(ctx)
+	if err != nil {
+		return nil, err
+	}
+	task, err := utils.TaskDB(ctx).Model(consts.TaskDefinitionTable).Ctx(ctx).
+		Where("id", in.TaskId).Where("status", 1).Where("deleted_at", 0).One()
+	if err != nil {
+		return nil, err
+	}
+	if task.IsEmpty() {
+		return nil, gerror.NewCode(gcode.CodeNotFound, "task not found")
+	}
+	if ok, err := s.isCircleManager(ctx, task["circle_id"].Uint64(), userId); err != nil || !ok {
+		if err != nil {
+			return nil, err
+		}
+		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle manager role required")
+	}
+	// CAS 软删：仅当状态仍为正常时生效，防止并发重复删除。
+	result, err := utils.TaskDB(ctx).Model(consts.TaskDefinitionTable).Ctx(ctx).
+		Where("id", in.TaskId).Where("status", 1).Where("deleted_at", 0).
+		Data(map[string]any{"status": 0, "deleted_at": utils.NowUnix()}).Update()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	if rows == 0 {
+		return nil, gerror.NewCode(gcode.CodeNotFound, "task not found")
+	}
+	return &v1.TaskDeleteOutput{TaskId: in.TaskId}, nil
+}
+
 // ListTasks 查询任务实例列表，可按成员、标签、日期和状态筛选。
 func (s *sTask) ListTasks(ctx context.Context, in v1.TaskListReq) (*v1.TaskListOutput, error) {
 	userId, err := currentUserId(ctx)
@@ -344,7 +382,7 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 			return gerror.NewCode(gcode.CodeInvalidParameter, "overdue task cannot be completed")
 		}
 		definition, err := tx.Model(consts.TaskDefinitionTable).Ctx(ctx).
-			Where("id", occurrence["task_id"]).One()
+			Where("id", occurrence["task_id"]).Where("status", 1).Where("deleted_at", 0).One()
 		if err != nil {
 			return err
 		}
@@ -432,7 +470,7 @@ func (s *sTask) CancelTask(ctx context.Context, in v1.TaskCancelReq) (*v1.TaskCa
 			return gerror.NewCode(gcode.CodeInvalidParameter, "task occurrence is not completed")
 		}
 		definition, err := tx.Model(consts.TaskDefinitionTable).Ctx(ctx).
-			Where("id", occurrence["task_id"]).One()
+			Where("id", occurrence["task_id"]).Where("status", 1).Where("deleted_at", 0).One()
 		if err != nil {
 			return err
 		}

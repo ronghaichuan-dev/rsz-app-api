@@ -91,6 +91,74 @@ func (s *sTask) CreateReward(ctx context.Context, in v1.RewardCreateReq) (*v1.Re
 	return out, err
 }
 
+// UpdateReward 管理员编辑奖励：更新奖励定义并按入参重建可兑换成员分配。
+// 已发生的兑换记录与星星流水不随编辑变更，保持历史账目不变。
+func (s *sTask) UpdateReward(ctx context.Context, in v1.RewardUpdateReq) (*v1.RewardUpdateOutput, error) {
+	userId, err := currentUserId(ctx)
+	if err != nil {
+		return nil, err
+	}
+	reward, err := utils.TaskDB(ctx).Model(consts.TaskRewardDefinitionTable).Ctx(ctx).
+		Where("id", in.RewardId).Where("status", 1).Where("deleted_at", 0).One()
+	if err != nil {
+		return nil, err
+	}
+	if reward.IsEmpty() {
+		return nil, gerror.NewCode(gcode.CodeNotFound, "reward not found")
+	}
+	circleId := reward["circle_id"].Uint64()
+	if ok, err := s.isCircleManager(ctx, circleId, userId); err != nil || !ok {
+		if err != nil {
+			return nil, err
+		}
+		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle manager role required")
+	}
+	if err = validatePhotoAsset(ctx, in.PhotoAssetId, userId, 0, consts.TaskUploadUsageReward); err != nil {
+		return nil, err
+	}
+	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		if _, err := tx.Model(consts.TaskRewardDefinitionTable).Ctx(ctx).
+			Where("id", in.RewardId).Where("status", 1).Where("deleted_at", 0).
+			Data(map[string]any{
+				"name":           in.Name,
+				"description":    in.Description,
+				"icon":           in.Icon,
+				"photo_asset_id": in.PhotoAssetId,
+				"cost_stars":     in.CostStars,
+				"repeat_rule":    utils.DefaultString(in.RepeatRule, consts.TaskRepeatRuleNone),
+				"cooldown_days":  in.CooldownDays,
+			}).Update(); err != nil {
+			return err
+		}
+		// 重建分配关系：编辑时以入参成员列表为准。
+		if _, err := tx.Model(consts.TaskRewardAssignmentTable).Ctx(ctx).
+			Where("reward_id", in.RewardId).Delete(); err != nil {
+			return err
+		}
+		for _, memberId := range in.MemberIds {
+			count, err := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
+				Where("id", memberId).Where("circle_id", circleId).Where("status", 1).Count()
+			if err != nil {
+				return err
+			}
+			if count == 0 {
+				return gerror.NewCode(gcode.CodeInvalidParameter, "member not found in circle")
+			}
+			if _, err = tx.Model(consts.TaskRewardAssignmentTable).Ctx(ctx).Data(map[string]any{
+				"reward_id": in.RewardId,
+				"member_id": memberId,
+			}).Insert(); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &v1.RewardUpdateOutput{RewardId: in.RewardId}, nil
+}
+
 // parseDateStartSec 把 yyyy-MM-dd 解析为当天 00:00:00 UTC 的秒级时间戳。
 func parseDateStartSec(date string) int64 {
 	t, err := time.ParseInLocation(consts.DateLayout, date, time.UTC)
