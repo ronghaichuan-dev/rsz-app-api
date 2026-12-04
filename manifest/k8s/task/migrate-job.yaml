@@ -44,9 +44,9 @@ spec:
                 path: config.prod.yaml
       containers:
         - name: migrate
-          image: <IMAGE>
+          # 独立 migrate 镜像（cmd/migrate/Dockerfile），不再复用 task 服务镜像。
+          image: <MIGRATE_IMAGE>
           imagePullPolicy: IfNotPresent
-          command: ["/app/migrate"]
           args: ["up", "-e", "prod", "-a", "task"]
           env:
             - name: APP_ENV

@@ -254,7 +254,14 @@ manifest/k8s/
     └── imagepull-secret.example.yaml
 ```
 
-对应镜像构建文件在仓库根目录：`Dockerfile` 会同时构建 `task` 与 `migrate` 二进制，并把运行时依赖的 `manifest/i18n`、`manifest/static`、`manifest/sql/task` 一并打入镜像。
+镜像构建文件按服务拆分，位于各自的 `cmd/<service>/Dockerfile`，构建上下文仍为仓库根目录：
+
+| Dockerfile | 镜像内容 |
+|---|---|
+| `cmd/task/Dockerfile` | task 二进制 + `manifest/i18n`、`manifest/static` |
+| `cmd/kids/Dockerfile` | kids 二进制 + `manifest/i18n` |
+| `cmd/admin/Dockerfile` | admin 二进制 |
+| `cmd/migrate/Dockerfile` | migrate 二进制 + `manifest/sql`（迁移 Job 独立镜像，不再复用 task 镜像） |
 
 ### 1. 前置条件
 
@@ -269,12 +276,15 @@ manifest/k8s/
 export REGISTRY=<ACR_REGISTRY>
 export TAG=<GIT_SHA>
 
-docker buildx build --platform linux/amd64 \
+docker buildx build --platform linux/amd64 -f cmd/task/Dockerfile \
   -t "$REGISTRY/rsz/task:$TAG" --push .
+
+# 迁移 Job 使用独立镜像，需要迁移时再构建推送
+docker buildx build --platform linux/amd64 -f cmd/migrate/Dockerfile \
+  -t "$REGISTRY/rsz/migrate:$TAG" --push .
 ```
 
-把 `manifest/k8s/task/deployment.yaml` 和 `manifest/k8s/task/migrate-job.yaml` 中的
-`<IMAGE>` 替换为上面实际推送的镜像地址。通过 GitHub Actions 发布时，这一步由工作流自动完成，无需手动改文件。
+把 `manifest/k8s/task/deployment.yaml` 中的 `<IMAGE>` 替换为 task 镜像地址，`manifest/k8s/task/migrate-job.yaml` 中的 `<MIGRATE_IMAGE>` 替换为 migrate 镜像地址。通过 GitHub Actions 发布时，这一步由工作流自动完成，无需手动改文件（勾选 `run_migration` 才会构建并推送 migrate 镜像）。
 
 ### 3. 创建 Secret
 
@@ -459,11 +469,15 @@ kubectl get nodes
 
 ```bash
 # Apple Silicon 用 linux/arm64；Intel Mac 改为 linux/amd64
-docker buildx build --platform linux/arm64 \
+docker buildx build --platform linux/arm64 -f cmd/task/Dockerfile \
   -t rslytics/task:dev --load .
+
+# 本地迁移 Job 用独立镜像
+docker buildx build --platform linux/arm64 -f cmd/migrate/Dockerfile \
+  -t rslytics/migrate:dev --load .
 ```
 
-镜像标签不能用 `:latest`（Kubernetes 默认每次都会重新拉取）；本地 overlay 已把 `imagePullPolicy` 设为 `IfNotPresent`。
+镜像标签不能用 `:latest`（Kubernetes 默认每次都会重新拉取）；本地 overlay 已把 `imagePullPolicy` 设为 `IfNotPresent`。修改任意服务后，只需重建该服务镜像并对对应 Deployment 执行 `rollout restart`；migrate 镜像仅在 SQL 变更时重建。
 
 ### 3. 创建命名空间与本地 Secret
 

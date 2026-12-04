@@ -1,4 +1,6 @@
-# syntax=docker/dockerfile:1
+# task 服务独立镜像。构建上下文固定为仓库根目录：
+#   docker buildx build -f cmd/task/Dockerfile -t <image> .
+# 各服务 Dockerfile 只构建自己的二进制，并只携带自身需要的运行时资源。
 
 FROM golang:1.26-alpine AS builder
 WORKDIR /src
@@ -8,13 +10,10 @@ RUN go mod download
 
 COPY . .
 
-# 同时构建 task 与 migrate：migrate 供 K8s Job 执行数据库迁移使用。
 ARG TARGETOS=linux
 ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH:-$(go env GOARCH)} \
-    go build -trimpath -ldflags="-s -w" -o /out/task ./cmd/task && \
-    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH:-$(go env GOARCH)} \
-    go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate
+    go build -trimpath -ldflags="-s -w" -o /out/task ./cmd/task
 
 FROM alpine:3.20
 RUN apk add --no-cache ca-certificates tzdata && \
@@ -28,11 +27,9 @@ ENV TZ=UTC \
 WORKDIR /app
 
 COPY --from=builder /out/task /app/task
-COPY --from=builder /out/migrate /app/migrate
-# 运行时相对路径依赖：i18n、Swagger 静态脚本、迁移 SQL。
+# 运行时相对路径依赖：多语言文案、Swagger 离线脚本。
 COPY manifest/i18n /app/manifest/i18n
 COPY manifest/static /app/manifest/static
-COPY manifest/sql/task /app/manifest/sql/task
 
 RUN mkdir -p /etc/rsz/task /var/log/task /tmp /var/lib/task/uploads && \
     chown -R rsz:rsz /app /var/log/task /tmp /var/lib/task/uploads

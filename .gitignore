@@ -7,3 +7,6 @@ manifest/k8s/**/secret.yaml
 manifest/k8s/**/secret-local.yaml
 manifest/k8s/**/config.prod.yaml
 manifest/k8s/**/dockerconfigjson
+
+# macOS 目录元数据文件（任意层级）
+.DS_Store

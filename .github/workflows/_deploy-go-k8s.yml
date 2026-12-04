@@ -69,6 +69,7 @@ jobs:
       K8S_DIR: ${{ inputs.k8s_dir || format('manifest/k8s/{0}', inputs.service_name) }}
       ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
       IMAGE: ${{ secrets.ACR_REGISTRY }}/${{ inputs.image_repo }}:${{ github.sha }}
+      MIGRATE_IMAGE: ${{ secrets.ACR_REGISTRY }}/rsz/migrate:${{ github.sha }}
 
     steps:
       - name: 检出代码
@@ -96,16 +97,29 @@ jobs:
           username: ${{ secrets.ACR_USERNAME }}
           password: ${{ secrets.ACR_PASSWORD }}
 
-      - name: 构建并推送镜像
+      - name: 构建并推送服务镜像
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ./Dockerfile
+          file: ./cmd/${{ inputs.service_name }}/Dockerfile
           platforms: ${{ inputs.platform }}
           push: true
           tags: |
             ${{ env.IMAGE }}
             ${{ secrets.ACR_REGISTRY }}/${{ inputs.image_repo }}:${{ inputs.app_env }}
+
+      # migrate 已拆成独立镜像，迁移 Job 不再复用服务镜像里的 /app/migrate。
+      - name: 构建并推送 migrate 镜像
+        if: ${{ inputs.run_migration }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./cmd/migrate/Dockerfile
+          platforms: ${{ inputs.platform }}
+          push: true
+          tags: |
+            ${{ env.MIGRATE_IMAGE }}
+            ${{ secrets.ACR_REGISTRY }}/rsz/migrate:${{ inputs.app_env }}
 
       - name: 配置 kubeconfig
         run: |
@@ -120,6 +134,9 @@ jobs:
           set -euo pipefail
           grep -rl '<IMAGE>' "$K8S_DIR" --include='*.yaml' | while read -r file; do
             sed -i "s|<IMAGE>|${IMAGE}|g" "$file"
+          done
+          grep -rl '<MIGRATE_IMAGE>' "$K8S_DIR" --include='*.yaml' | while read -r file; do
+            sed -i "s|<MIGRATE_IMAGE>|${MIGRATE_IMAGE}|g" "$file"
           done
           grep -R 'image:' "$K8S_DIR" --include='*.yaml' | head -20
 

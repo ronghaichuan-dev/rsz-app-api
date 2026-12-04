@@ -43,9 +43,9 @@ spec:
                 path: config.prod.yaml
       containers:
         - name: migrate
-          image: rslytics/task:dev
+          # 独立 migrate 镜像（cmd/migrate/Dockerfile），不再复用 task 服务镜像。
+          image: rslytics/migrate:dev
           imagePullPolicy: IfNotPresent
-          command: ["/app/migrate"]
           args: ["up", "-e", "prod", "-a", "task"]
           env:
             - name: APP_ENV
