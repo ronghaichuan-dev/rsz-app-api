@@ -106,6 +106,7 @@ type TaskListItem struct {
 	RepeatEndCount int    `json:"repeatEndCount" dc:"重复按次数结束数量，0表示不限制"`
 	Status         string `json:"status" dc:"状态：pending=待完成、completed=已完成、cancelled=已取消"`
 	RewardStars    int    `json:"rewardStars" dc:"奖励星星数"`
+	PhotoUrl       string `json:"photoUrl" dc:"任务完成时上传的图片URL，未完成或取消时为空"`
 	RequirePhoto   bool   `json:"requirePhoto" dc:"是否需要照片"`
 	HasRepeat      bool   `json:"hasRepeat" dc:"是否有重复规则"`
 	HasReminder    bool   `json:"hasReminder" dc:"是否设置了提醒或时间限制"`

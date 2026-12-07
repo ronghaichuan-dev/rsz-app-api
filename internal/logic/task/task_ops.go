@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 
@@ -277,7 +278,8 @@ func (s *sTask) ListTasks(ctx context.Context, in v1.TaskListReq) (*v1.TaskListO
 	}
 	model := utils.TaskDB(ctx).Model(consts.TaskOccurrenceTable+" o").Ctx(ctx).
 		LeftJoin(consts.TaskDefinitionTable+" t", "t.id = o.task_id").
-		Fields("t.id AS task_id,o.id AS occurrence_id,o.member_id,t.title,t.icon,t.tag_id,o.due_date,t.time_limit_time,t.deadline_at,t.penalty_stars,t.penalty_enabled,t.repeat_end_count,o.penalty_applied,o.status,t.reward_stars,t.require_photo,t.repeat_rule,t.reminder_config,t.time_limit,t.notes").
+		LeftJoin(consts.TaskCompletionTable+" c", "c.occurrence_id = o.id").
+		Fields("t.id AS task_id,o.id AS occurrence_id,o.member_id,t.title,t.icon,t.tag_id,o.due_date,t.time_limit_time,t.deadline_at,t.penalty_stars,t.penalty_enabled,t.repeat_end_count,o.penalty_applied,o.status,t.reward_stars,t.require_photo,t.repeat_rule,t.reminder_config,t.time_limit,t.notes,c.photo_asset_id").
 		Where("t.circle_id", in.CircleId).
 		Where("t.status", 1)
 	if in.MemberId > 0 {
@@ -324,6 +326,34 @@ func (s *sTask) ListTasks(ctx context.Context, in v1.TaskListReq) (*v1.TaskListO
 			tagInfo[row["id"].Uint64()] = row
 		}
 	}
+	// 批量解析完成图片的 URL：纯数字编号走 upload_file 表，历史数据中直接存 URL 的原样返回。
+	photoInfo := map[string]string{}
+	photoIds := make([]string, 0)
+	for _, record := range records {
+		// 只有已完成的任务展示完成照片；已取消的任务保留 completion 仅作审计，不对外展示。
+		if record["status"].String() != consts.TaskOccurrenceCompleted {
+			continue
+		}
+		photoId := strings.TrimSpace(record["photo_asset_id"].String())
+		if photoId == "" {
+			continue
+		}
+		if _, err := strconv.ParseUint(photoId, 10, 64); err == nil {
+			photoIds = append(photoIds, photoId)
+		} else {
+			photoInfo[photoId] = photoId // 历史数据：字段本身就是 URL
+		}
+	}
+	if len(photoIds) > 0 {
+		fileRows, err := utils.TaskDB(ctx).Model(consts.TaskUploadFileTable).Ctx(ctx).
+			WhereIn("id", photoIds).Fields("id,file_url").All()
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range fileRows {
+			photoInfo[row["id"].String()] = row["file_url"].String()
+		}
+	}
 	items := make([]v1.TaskListItem, 0, len(records))
 	for _, record := range records {
 		tagId := record["tag_id"].Uint64()
@@ -332,6 +362,10 @@ func (s *sTask) ListTasks(ctx context.Context, in v1.TaskListReq) (*v1.TaskListO
 			tagName = tag["name"].String()
 			tagColor = tag["color"].String()
 			tagIcon = tag["icon"].String()
+		}
+		photoUrl := ""
+		if record["status"].String() == consts.TaskOccurrenceCompleted {
+			photoUrl = photoInfo[strings.TrimSpace(record["photo_asset_id"].String())]
 		}
 		items = append(items, v1.TaskListItem{
 			TaskId:         record["task_id"].Uint64(),
@@ -352,6 +386,7 @@ func (s *sTask) ListTasks(ctx context.Context, in v1.TaskListReq) (*v1.TaskListO
 			RepeatEndCount: record["repeat_end_count"].Int(),
 			Status:         record["status"].String(),
 			RewardStars:    record["reward_stars"].Int(),
+			PhotoUrl:       photoUrl,
 			RequirePhoto:   record["require_photo"].Int() == 1,
 			HasRepeat:      strings.TrimSpace(record["repeat_rule"].String()) != consts.TaskRepeatRuleNone,
 			HasReminder:    strings.TrimSpace(record["reminder_config"].String()) != "" || record["time_limit"].String() == consts.TaskTimeLimitCustomMode,
@@ -465,6 +500,20 @@ func (s *sTask) CancelTask(ctx context.Context, in v1.TaskCancelReq) (*v1.TaskCa
 		}
 		if occurrence.IsEmpty() {
 			return gerror.NewCode(gcode.CodeNotFound, "task occurrence not found")
+		}
+		// 校验当前登录用户是 occurrence 的所属成员本人，防止跨成员取消并冒扣他人星星。
+		// 管理员代为重置请走 ResetTask，CancelTask 仅允许成员本人撤销自己的完成。
+		cancelUserId, err := currentUserId(ctx)
+		if err != nil {
+			return err
+		}
+		assignee, err := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
+			Where("id", occurrence["member_id"].Uint64()).Fields("user_id").One()
+		if err != nil {
+			return err
+		}
+		if assignee.IsEmpty() || assignee["user_id"].Uint64() != cancelUserId {
+			return gerror.NewCode(gcode.CodeNotAuthorized, "not the assigned member")
 		}
 		if occurrence["status"].String() != consts.TaskOccurrenceCompleted {
 			return gerror.NewCode(gcode.CodeInvalidParameter, "task occurrence is not completed")

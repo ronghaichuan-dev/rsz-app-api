@@ -1,0 +1,15 @@
+[Unit]
+Description=rsz task 数据库备份（保留最近 7 天，UTC 时间）
+
+[Service]
+Type=oneshot
+User=rsz-task
+Group=rsz-task
+# 私有配置只有 rsz-task 用户可读，密码从 database.default.link 解析
+Environment=CONFIG_FILE=/etc/rsz/task/config.prod.yaml
+Environment=BACKUP_DIR=/var/backups/rslytics-task
+Environment=RETENTION_DAYS=7
+ExecStart=/opt/rsz/task/scripts/backup-db.sh
+
+[Install]
+WantedBy=multi-user.target

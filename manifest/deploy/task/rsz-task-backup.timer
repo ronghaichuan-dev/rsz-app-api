@@ -1,0 +1,11 @@
+[Unit]
+Description=每天 UTC 01:00 执行 rsz task 数据库备份
+
+[Timer]
+# 末尾的 UTC 确保按协调世界时触发，不受服务器本地时区影响
+OnCalendar=*-*-* 01:00:00 UTC
+Persistent=true
+Unit=rsz-task-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -103,3 +103,57 @@ location /uploads/ {
 ## 每日上传次数限制
 
 配置项在 `features` 段：`uploadLimitEnabled`（默认 true）、`maxUploadsPerUserPerDay`（默认 100，UTC 自然日）。如需调整，在服务器私有配置中修改，无需改代码。
+
+## 数据库定时备份
+
+每天 **UTC 01:00** 备份 `rslytics_task` 库，输出 `rslytics_task_<UTC时间戳>.sql.gz` 到 `/var/backups/rslytics-task/`，自动删除超过 7 天的备份。脚本用 `date -u` 计算日期并按文件名中的 UTC 时间戳判断保留期，不受服务器本地时区影响。
+
+**首次部署**（在部署服务器上执行）：
+
+```bash
+# 安装脚本（放在 releases 之外，避免发布切换丢失）
+sudo install -d -o root -g rsz-task -m 0750 /opt/rsz/task/scripts
+sudo install -o root -g rsz-task -m 0750 \
+  manifest/deploy/task/backup-db.sh /opt/rsz/task/scripts/backup-db.sh
+
+# 备份目录仅 rsz-task 可写
+sudo install -d -o rsz-task -g rsz-task -m 0750 /var/backups/rslytics-task
+
+# 安装 systemd 单元并启用定时器
+sudo install -o root -g root -m 0644 \
+  manifest/deploy/task/rsz-task-backup.service \
+  /etc/systemd/system/rsz-task-backup.service
+sudo install -o root -g root -m 0644 \
+  manifest/deploy/task/rsz-task-backup.timer \
+  /etc/systemd/system/rsz-task-backup.timer
+sudo systemctl daemon-reload
+sudo systemctl enable --now rsz-task-backup.timer
+```
+
+脚本从 `/etc/rsz/task/config.prod.yaml` 的 `database.default.link` 解析用户名/密码/地址，密码不会写入仓库或命令行。也可用环境变量 `DB_USER` / `DB_PASSWORD` / `DB_HOST` / `DB_PORT` / `DB_NAME` 覆盖；`BACKUP_DIR`、`RETENTION_DAYS`、`CONFIG_FILE` 同样支持覆盖（见 service 文件）。
+
+**验证**：
+
+```bash
+systemctl list-timers rsz-task-backup.timer          # 查看下次触发时间（UTC 01:00）
+sudo -u rsz-task /opt/rsz/task/scripts/backup-db.sh   # 手动跑一次
+ls -lh /var/backups/rslytics-task/                    # 确认生成 .sql.gz
+journalctl -u rsz-task-backup.service -n 50           # 查看备份/清理日志
+```
+
+**恢复**：
+
+```bash
+gunzip -c /var/backups/rslytics-task/rslytics_task_<UTC时间戳>.sql.gz \
+  | mysql -u <用户> -p rslytics_task
+```
+
+**用 crontab 替代 systemd timer**（如果服务器没有 systemd）：
+
+```cron
+# /etc/crontab 或 crontab -e；CRON_TZ 让调度按 UTC 触发
+CRON_TZ=UTC
+0 1 * * * rsz-task /opt/rsz/task/scripts/backup-db.sh >> /var/log/rsz-task-backup.log 2>&1
+```
+
+> 注意：脚本依赖 GNU `date`（`-d` 参数），在 Alibaba Cloud Linux 等发行版上可用；macOS 自带的 BSD `date` 不支持，本机直接运行会因计算保留期而报错，但部署到 Linux 服务器无此问题。
