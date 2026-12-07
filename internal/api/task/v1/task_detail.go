@@ -25,7 +25,7 @@ type TaskDetailOutput struct {
 	TimeLimit      string   `json:"timeLimit" dc:"时间限制类型：all_day=全天任意时间可完成、custom=自定义截止时间"`
 	TimeLimitTime  string   `json:"timeLimitTime" dc:"截止时间点HH:mm，仅展示用"`
 	DeadlineAt     int64    `json:"deadlineAt" dc:"任务截止绝对时间Unix秒"`
-	ReminderConfig string   `json:"reminderConfig" dc:"提醒配置JSON"`
+	ReminderConfig string   `json:"reminderConfig" dc:"提醒配置 JSON 字符串（结构同创建任务）。\n\n对象示例：\n\n    {\"preset\":\"minutes_before_deadline\",\"amount\":15,\"remindAt\":1767488700}\n\n字段：preset=same_day|days_before_start|on_deadline|minutes_before_deadline|custom；amount=提前天数/分钟数；timeOfDay=仅 custom 的 HH:mm；remindAt=10 位 Unix 秒绝对提醒时间"`
 	StartDate      string   `json:"startDate" dc:"开始日期"`
 	EndDate        string   `json:"endDate" dc:"结束日期，空表示不限"`
 	RequirePhoto   bool     `json:"requirePhoto" dc:"是否需要照片凭证"`
