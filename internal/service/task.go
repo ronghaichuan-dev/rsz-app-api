@@ -66,6 +66,9 @@ type (
 		// NotifyDueSoonTasks 扫描截止时间前 1 小时内仍未完成的任务，通知管理员"任务即将过期"。
 		// 每个 occurrence 只提醒一次（按 notification 表的 notify_type+reference_id 去重）。
 		NotifyDueSoonTasks(ctx context.Context) error
+		// SendTaskReminders 扫描到达提醒时间的待完成任务实例，通知被分配成员。
+		// 每个 occurrence 只提醒一次（occurrence.remind_sent CAS 去重）。
+		SendTaskReminders(ctx context.Context) error
 		// CreateReward 创建奖励并保存可兑换成员分配。
 		CreateReward(ctx context.Context, in v1.RewardCreateReq) (*v1.RewardCreateOutput, error)
 		// UpdateReward 管理员编辑奖励：更新奖励定义并按入参重建可兑换成员分配。

@@ -103,6 +103,8 @@ const (
 	TaskNotifyTaskCompleted = "task_completed"
 	// TaskNotifyTaskDueSoon 表示成员任务即将过期通知管理员。
 	TaskNotifyTaskDueSoon = "task_due_soon"
+	// TaskNotifyTaskReminder 表示任务到达提醒时间通知被分配成员。
+	TaskNotifyTaskReminder = "task_reminder"
 	// TaskNotifyRewardExchanged 表示成员兑换奖励通知管理员。
 	TaskNotifyRewardExchanged = "reward_exchange"
 	// TaskNotifyTaskReset 表示成员重置任务通知管理员。
@@ -140,6 +142,18 @@ const (
 	TaskTimeLimitAllDayMode = "all_day"
 	// TaskTimeLimitCustomMode 表示自定义截止时间点。
 	TaskTimeLimitCustomMode = "custom"
+
+	// 任务提醒预设，对应 reminderConfig.preset。
+	// TaskReminderSameDay 表示任务当天 09:00 提醒。
+	TaskReminderSameDay = "same_day"
+	// TaskReminderDaysBeforeStart 表示开始日期前 N 天 09:00 提醒。
+	TaskReminderDaysBeforeStart = "days_before_start"
+	// TaskReminderOnDeadline 表示截止时间准点提醒。
+	TaskReminderOnDeadline = "on_deadline"
+	// TaskReminderMinutesBeforeDeadline 表示截止时间前 N 分钟提醒。
+	TaskReminderMinutesBeforeDeadline = "minutes_before_deadline"
+	// TaskReminderCustom 表示自定义偏移天数 + 时间点提醒。
+	TaskReminderCustom = "custom"
 	// TaskThemeLight 表示浅色主题。
 	TaskThemeLight = "light"
 	// TaskThemeDark 表示深色主题。

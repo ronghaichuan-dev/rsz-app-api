@@ -10,6 +10,7 @@ import (
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/gogf/gf/v2/os/glog"
 
 	v1 "rslytics-app-api/internal/api/task/v1"
 	commoni18n "rslytics-app-api/internal/common/i18n"
@@ -38,6 +39,16 @@ func (s *sTask) CreateTask(ctx context.Context, in v1.TaskCreateReq) (*v1.TaskCr
 	dates, err := expandTaskDates(in.RepeatRule, in.RepeatConfig, in.StartDate, in.EndDate, in.RepeatEndCount)
 	if err != nil {
 		return nil, err
+	}
+	// 提醒配置异常时不阻断任务创建，仅跳过提醒，兼容尚未按新格式传参的旧客户端。
+	reminder, err := parseReminderConfig(in.ReminderConfig)
+	if err != nil {
+		glog.Warningf(ctx, "ignore invalid reminderConfig on task create: %v", err)
+		reminder = nil
+	}
+	firstDate := ""
+	if len(dates) > 0 {
+		firstDate = dates[0]
 	}
 	var out *v1.TaskCreateOutput
 	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -88,13 +99,16 @@ func (s *sTask) CreateTask(ctx context.Context, in v1.TaskCreateReq) (*v1.TaskCr
 			}
 		}
 		for _, date := range dates {
+			remindAt := reminderAtForOccurrence(reminder, date, firstDate, in.DeadlineAt)
 			for _, memberId := range in.MemberIds {
 				if _, err = tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).Data(map[string]any{
-					"task_id":   taskId,
-					"member_id": memberId,
-					"due_date":  date,
-					"status":    consts.TaskOccurrencePending,
-					"version":   1,
+					"task_id":     taskId,
+					"member_id":   memberId,
+					"due_date":    date,
+					"status":      consts.TaskOccurrencePending,
+					"version":     1,
+					"remind_at":   remindAt,
+					"remind_sent": 0,
 				}).Insert(); err != nil {
 					return err
 				}
@@ -179,8 +193,15 @@ func (s *sTask) UpdateTask(ctx context.Context, in v1.TaskUpdateReq) (*v1.TaskUp
 	if err = validateTaskTimeLimit(in.TimeLimit, in.TimeLimitTime, in.DeadlineAt); err != nil {
 		return nil, err
 	}
+	// 不传 reminderConfig 保留原配置，传空串清除，传 JSON 字符串更新。
+	reminderRaw, reminderChanged := effectiveReminderConfig(task["reminder_config"].String(), in.ReminderConfig)
+	reminder, reminderErr := parseReminderConfig(reminderRaw)
+	if reminderErr != nil {
+		glog.Warningf(ctx, "ignore invalid reminderConfig on task update: %v", reminderErr)
+		reminder = nil
+	}
 	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
-		if _, err := tx.Model(consts.TaskDefinitionTable).Ctx(ctx).Where("id", in.TaskId).Data(map[string]any{
+		definitionData := map[string]any{
 			"title":            in.Title,
 			"notes":            in.Notes,
 			"reward_stars":     in.RewardStars,
@@ -193,7 +214,11 @@ func (s *sTask) UpdateTask(ctx context.Context, in v1.TaskUpdateReq) (*v1.TaskUp
 			"time_limit_time":  strings.TrimSpace(in.TimeLimitTime),
 			"deadline_at":      in.DeadlineAt,
 			"require_photo":    requirePhotoInt(in.RequirePhoto),
-		}).Update(); err != nil {
+		}
+		if reminderChanged {
+			definitionData["reminder_config"] = reminderRaw
+		}
+		if _, err := tx.Model(consts.TaskDefinitionTable).Ctx(ctx).Where("id", in.TaskId).Data(definitionData).Update(); err != nil {
 			return err
 		}
 		if _, err := tx.Model(consts.TaskAssignmentTable).Ctx(ctx).Where("task_id", in.TaskId).Delete(); err != nil {
@@ -205,6 +230,30 @@ func (s *sTask) UpdateTask(ctx context.Context, in v1.TaskUpdateReq) (*v1.TaskUp
 				"member_id": memberId,
 			}).Insert(); err != nil {
 				return err
+			}
+		}
+		// 提醒配置或截止时间变更后，重算未完成任务实例的提醒时间。
+		// 原配置存在且无法解析时跳过重算，避免把历史提醒误清除。
+		if reminderChanged || reminderErr == nil {
+			pending, err := tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).
+				Fields("id,due_date,remind_sent").
+				Where("task_id", in.TaskId).
+				Where("status", consts.TaskOccurrencePending).All()
+			if err != nil {
+				return err
+			}
+			now := utils.NowUnix()
+			for _, occurrence := range pending {
+				remindAt := reminderAtForOccurrence(reminder, occurrence["due_date"].String(), task["start_date"].String(), in.DeadlineAt)
+				remindSent := occurrence["remind_sent"].Int()
+				if remindAt > 0 && remindAt > now {
+					remindSent = 0 // 新的未来提醒需要重新发送
+				}
+				if _, err = tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).
+					Where("id", occurrence["id"].Uint64()).
+					Data(map[string]any{"remind_at": remindAt, "remind_sent": remindSent}).Update(); err != nil {
+					return err
+				}
 			}
 		}
 		return nil

@@ -78,6 +78,14 @@ var Main = gcmd.Command{
 		}, "task-due-soon"); err != nil {
 			return err
 		}
+		// 任务自定义提醒：每分钟扫描到达提醒时间的待完成任务实例，通知被分配成员。
+		if _, err := gcron.AddSingleton(ctx, "0 * * * * *", func(cronCtx context.Context) {
+			if err := service.Task().SendTaskReminders(cronCtx); err != nil {
+				glog.Warningf(cronCtx, "task reminder cron failed: %v", err)
+			}
+		}, "task-reminder"); err != nil {
+			return err
+		}
 		// TaskResponse 放在 TaskJWT 之前，鉴权失败时仍能由它统一输出错误信封。
 		s.Use(middleware.Ctx, middleware.I18n, middleware.TaskResponse, middleware.TaskJWT)
 		s.Group("/", func(group *ghttp.RouterGroup) {
