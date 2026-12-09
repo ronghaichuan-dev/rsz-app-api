@@ -12,6 +12,8 @@ import (
 
 type (
 	ITask interface {
+		// UpdateAccount 更新当前登录用户的昵称、头像和虚拟形象，未传字段保留原值。
+		UpdateAccount(ctx context.Context, in v1.AccountUpdateReq) (*v1.AccountUpdateOutput, error)
 		// DeleteAccount 注销当前账号并清空全部资料。
 		// 事务内完成：解散本人 owner 的圈子 -> 移除所有圈子成员关系 -> 撤销会话
 		// -> 清理授权绑定 -> 软删账号 -> 清当前圈子选择。业务历史保留供审计。

@@ -190,6 +190,11 @@ func (c *Controller) ResetTask(ctx context.Context, req *v1.TaskResetReq) (*v1.T
 	return service.Task().ResetTask(ctx, *req)
 }
 
+// UpdateAccount 处理更新当前登录用户信息请求。
+func (c *Controller) UpdateAccount(ctx context.Context, req *v1.AccountUpdateReq) (*v1.AccountUpdateOutput, error) {
+	return service.Task().UpdateAccount(ctx, *req)
+}
+
 // DeleteAccount 处理账号注销请求。
 func (c *Controller) DeleteAccount(ctx context.Context, req *v1.AccountDeleteReq) (*v1.AccountDeleteOutput, error) {
 	return service.Task().DeleteAccount(ctx, *req)
