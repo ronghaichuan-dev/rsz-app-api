@@ -258,6 +258,7 @@ func (s *sTask) issueSession(ctx context.Context, tx gdb.TX, account gdb.Record)
 		AccessToken: token,
 		ExpiresIn:   int64(consts.DefaultAccessTokenTTL.Seconds()),
 		DisplayName: account["display_name"].String(),
+		AvatarUrl:   account["avatar_url"].String(),
 	}, nil
 }
 

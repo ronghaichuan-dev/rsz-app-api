@@ -17,4 +17,5 @@ type LoginOutput struct {
 	AccessToken string `json:"accessToken" dc:"访问令牌"`
 	ExpiresIn   int64  `json:"expiresIn" dc:"有效期秒数"`
 	DisplayName string `json:"displayName" dc:"展示昵称"`
+	AvatarUrl   string `json:"avatarUrl" dc:"用户头像地址；首次登录无头像时为空串"`
 }
