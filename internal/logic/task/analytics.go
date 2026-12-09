@@ -57,40 +57,67 @@ func (s *sTask) ListCompletedTasks(ctx context.Context, in v1.CompletedTaskListR
 	if err != nil {
 		return nil, err
 	}
-	limit := in.Limit
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
-	records, err := utils.TaskDB(ctx).Model(consts.TaskCompletionTable+" c").Ctx(ctx).
+	offset, limit := normalizeCompletedTaskPage(in.Offset, in.Limit)
+	query := utils.TaskDB(ctx).Model(consts.TaskCompletionTable+" c").Ctx(ctx).
 		LeftJoin(consts.TaskOccurrenceTable+" o", "o.id = c.occurrence_id").
 		LeftJoin(consts.TaskDefinitionTable+" d", "d.id = o.task_id").
-		Fields("c.occurrence_id,c.member_id,c.photo_asset_id,c.completed_at,d.title,d.icon,d.reward_stars").
 		Where("c.member_id", in.MemberId).
 		Where("d.circle_id", in.CircleId).
 		WhereGTE("c.completed_at", from.Unix()).
-		WhereLT("c.completed_at", to.Unix()).
-		OrderDesc("c.completed_at").Limit(limit).All()
+		WhereLT("c.completed_at", to.Unix())
+	total, err := query.Count()
+	if err != nil {
+		return nil, err
+	}
+	// 同一秒完成多条时，用 occurrence_id 作为稳定第二排序键，避免 offset 翻页重复或漏记录。
+	records, err := query.Fields("c.occurrence_id,o.task_id,c.member_id,c.photo_asset_id,c.completed_at,d.title,d.icon,d.reward_stars").
+		OrderDesc("c.completed_at").OrderDesc("c.occurrence_id").Limit(offset, limit).All()
 	if err != nil {
 		return nil, err
 	}
 	items := make([]v1.CompletedTaskDetail, 0, len(records))
 	for _, record := range records {
 		items = append(items, v1.CompletedTaskDetail{
-			TaskId:      record["occurrence_id"].Uint64(),
-			MemberId:    record["member_id"].Uint64(),
-			Title:       record["title"].String(),
-			Icon:        record["icon"].String(),
-			Star:        record["reward_stars"].Int(),
-			PhotoUrl:    resolveUploadedFileUrl(ctx, record["photo_asset_id"].String()),
-			CompletedAt: utils.ParseDBTimeSec(record["completed_at"]),
+			TaskId:       record["task_id"].Uint64(),
+			OccurrenceId: record["occurrence_id"].Uint64(),
+			MemberId:     record["member_id"].Uint64(),
+			Title:        record["title"].String(),
+			Icon:         record["icon"].String(),
+			Star:         record["reward_stars"].Int(),
+			PhotoUrl:     resolveUploadedFileUrl(ctx, record["photo_asset_id"].String()),
+			CompletedAt:  utils.ParseDBTimeSec(record["completed_at"]),
 		})
 	}
+	hasMore, nextOffset := completedTaskPageMeta(offset, total, len(items))
 	return &v1.CompletedTaskListOutput{
-		From:  from.In(loc).Format(consts.DateLayout),
-		To:    to.AddDate(0, 0, -1).In(loc).Format(consts.DateLayout),
-		Total: len(items),
-		List:  items,
+		From:       from.In(loc).Format(consts.DateLayout),
+		To:         to.AddDate(0, 0, -1).In(loc).Format(consts.DateLayout),
+		Total:      total,
+		List:       items,
+		HasMore:    hasMore,
+		NextOffset: nextOffset,
 	}, nil
+}
+
+// normalizeCompletedTaskPage 规范分页参数：limit 取 1-200，默认 50；offset 不得为负。
+func normalizeCompletedTaskPage(offset, limit int) (int, int) {
+	if offset < 0 {
+		offset = 0
+	}
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	return offset, limit
+}
+
+// completedTaskPageMeta 根据总数和本页条数计算是否还有下一页及下一页偏移量。
+func completedTaskPageMeta(offset, total, pageLen int) (hasMore bool, nextOffset int) {
+	nextOffset = offset + pageLen
+	hasMore = nextOffset < total
+	if !hasMore {
+		nextOffset = 0
+	}
+	return
 }
 
 // CompareAnalytics 对比两名成员的任务或星星统计。

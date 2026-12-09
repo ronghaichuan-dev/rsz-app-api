@@ -52,13 +52,14 @@ type AnalyticsSummaryOutput struct {
 
 // CompletedTaskDetail 是已完成任务明细项。
 type CompletedTaskDetail struct {
-	TaskId      uint64 `json:"taskId" dc:"任务编号"`
-	MemberId    uint64 `json:"memberId" dc:"成员编号"`
-	Title       string `json:"title" dc:"任务名称"`
-	Icon        string `json:"icon" dc:"任务图标"`
-	Star        int    `json:"star" dc:"获得星星数"`
-	PhotoUrl    string `json:"photoUrl" dc:"照片凭证地址"`
-	CompletedAt int64  `json:"completedAt" dc:"完成时间Unix秒时间戳"`
+	TaskId       uint64 `json:"taskId" dc:"任务定义编号"`
+	OccurrenceId uint64 `json:"occurrenceId" dc:"任务实例编号，撤销完成/管理员重置时传此ID给 /v1/tasks/{occurrenceId}/cancel 或 /reset"`
+	MemberId     uint64 `json:"memberId" dc:"成员编号"`
+	Title        string `json:"title" dc:"任务名称"`
+	Icon         string `json:"icon" dc:"任务图标"`
+	Star         int    `json:"star" dc:"获得星星数"`
+	PhotoUrl     string `json:"photoUrl" dc:"照片凭证地址"`
+	CompletedAt  int64  `json:"completedAt" dc:"完成时间Unix秒时间戳"`
 }
 
 // CompletedTaskListReq 是已完成任务明细请求。
@@ -71,15 +72,18 @@ type CompletedTaskListReq struct {
 	Range    string `json:"range" v:"in:weekly,monthly,custom" dc:"范围：weekly=本周(起始日由weekStart决定)、monthly=本月、custom=自定义(from/to，最长365天)"`
 	BaseDate string `json:"baseDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"周/月基准日期"`
 	Timezone string `json:"timezone" dc:"用户时区IANA标识，如Asia/Shanghai；不传默认UTC。示例：UTC=协调世界时、Asia/Shanghai=中国标准时间、America/Los_Angeles=美国太平洋时间、Europe/Paris=欧洲中部时间；可传任意合法IANA标识"`
-	Limit    int    `json:"limit" v:"min:0|max:200" dc:"每页条数"`
+	Limit    int    `json:"limit" v:"min:0|max:200" dc:"每页条数，默认50，最大200"`
+	Offset   int    `json:"offset" v:"min:0" dc:"分页偏移量，默认0；与limit配合翻页，翻页时传上一次响应的nextOffset"`
 }
 
 // CompletedTaskListOutput 是已完成任务明细业务输出。
 type CompletedTaskListOutput struct {
-	From  string                `json:"from" dc:"开始日期"`
-	To    string                `json:"to" dc:"结束日期"`
-	Total int                   `json:"total" dc:"总数"`
-	List  []CompletedTaskDetail `json:"list" dc:"任务明细列表"`
+	From       string                `json:"from" dc:"开始日期"`
+	To         string                `json:"to" dc:"结束日期"`
+	Total      int                   `json:"total" dc:"符合筛选条件的总条数（不是本页条数）"`
+	List       []CompletedTaskDetail `json:"list" dc:"任务明细列表"`
+	HasMore    bool                  `json:"hasMore" dc:"是否还有下一页"`
+	NextOffset int                   `json:"nextOffset" dc:"下一页偏移量；hasMore=false时为0"`
 }
 
 // AnalyticsCompareReq 是成员数据对比请求。
