@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/errors/gerror"
@@ -77,18 +78,49 @@ func (s *sTask) GetUserSetting(ctx context.Context) (*v1.UserSettingOutput, erro
 	}
 	if record.IsEmpty() {
 		return &v1.UserSettingOutput{
-			Theme:         consts.TaskThemeLight,
-			Language:      "zh-CN",
-			WeekStart:     consts.TaskWeekStartMonday,
-			NotifyEnabled: true,
+			Theme:                 consts.TaskThemeLight,
+			Language:              "zh-CN",
+			WeekStart:             consts.TaskWeekStartMonday,
+			NotifyEnabled:         true,
+			DailyReminderEnabled:  false,
+			DailyReminderTime:     consts.TaskDefaultDailyReminderTime,
+			DailyReminderTimezone: consts.TaskDefaultDailyReminderTimezone,
 		}, nil
 	}
 	return &v1.UserSettingOutput{
-		Theme:         utils.DefaultString(record["theme"].String(), consts.TaskThemeLight),
-		Language:      utils.DefaultString(record["language"].String(), "zh-CN"),
-		WeekStart:     utils.DefaultString(record["week_start"].String(), consts.TaskWeekStartMonday),
-		NotifyEnabled: record["notify_enabled"].Int() == 1,
+		Theme:                 utils.DefaultString(record["theme"].String(), consts.TaskThemeLight),
+		Language:              utils.DefaultString(record["language"].String(), "zh-CN"),
+		WeekStart:             utils.DefaultString(record["week_start"].String(), consts.TaskWeekStartMonday),
+		NotifyEnabled:         record["notify_enabled"].Int() == 1,
+		DailyReminderEnabled:  record["daily_reminder_enabled"].Int() == 1,
+		DailyReminderTime:     utils.DefaultString(record["daily_reminder_time"].String(), consts.TaskDefaultDailyReminderTime),
+		DailyReminderTimezone: utils.DefaultString(record["daily_reminder_timezone"].String(), consts.TaskDefaultDailyReminderTimezone),
 	}, nil
+}
+
+// validateDailyReminderTime 要求 HH:mm，空值不合法。
+func validateDailyReminderTime(value string) error {
+	value = strings.TrimSpace(value)
+	// time.Parse("15:04", "9:00") 会放行，这里显式要求两位小时+两位分钟。
+	if len(value) != len("00:00") {
+		return gerror.NewCode(gcode.CodeInvalidParameter, "invalid dailyReminderTime")
+	}
+	if _, err := time.Parse("15:04", value); err != nil {
+		return gerror.NewCode(gcode.CodeInvalidParameter, "invalid dailyReminderTime")
+	}
+	return nil
+}
+
+// validateDailyReminderTimezone 校验 IANA 时区，避免服务端调度用到无效时区。
+func validateDailyReminderTimezone(value string) error {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return gerror.NewCode(gcode.CodeInvalidParameter, "invalid timezone")
+	}
+	if _, err := time.LoadLocation(value); err != nil {
+		return gerror.NewCode(gcode.CodeInvalidParameter, "invalid timezone")
+	}
+	return nil
 }
 
 // UpdateUserSetting 更新用户设置，首次更新时创建记录。
@@ -117,11 +149,32 @@ func (s *sTask) UpdateUserSetting(ctx context.Context, in v1.UserSettingUpdateRe
 	if in.NotifyEnabled != nil {
 		notifyEnabled = *in.NotifyEnabled
 	}
+	dailyReminderEnabled := current.DailyReminderEnabled
+	if in.DailyReminderEnabled != nil {
+		dailyReminderEnabled = *in.DailyReminderEnabled
+	}
+	dailyReminderTime := current.DailyReminderTime
+	if in.DailyReminderTime != nil {
+		dailyReminderTime = strings.TrimSpace(*in.DailyReminderTime)
+		if err = validateDailyReminderTime(dailyReminderTime); err != nil {
+			return nil, err
+		}
+	}
+	dailyReminderTimezone := current.DailyReminderTimezone
+	if in.DailyReminderTimezone != nil {
+		dailyReminderTimezone = strings.TrimSpace(*in.DailyReminderTimezone)
+		if err = validateDailyReminderTimezone(dailyReminderTimezone); err != nil {
+			return nil, err
+		}
+	}
 	data := map[string]any{
-		"theme":          theme,
-		"language":       language,
-		"week_start":     weekStart,
-		"notify_enabled": utils.BoolToInt(notifyEnabled),
+		"theme":                   theme,
+		"language":                language,
+		"week_start":              weekStart,
+		"notify_enabled":          utils.BoolToInt(notifyEnabled),
+		"daily_reminder_enabled":  utils.BoolToInt(dailyReminderEnabled),
+		"daily_reminder_time":     dailyReminderTime,
+		"daily_reminder_timezone": dailyReminderTimezone,
 	}
 	count, err := utils.TaskDB(ctx).Model(consts.TaskUserSettingTable).Ctx(ctx).
 		Where("user_id", userId).Count()

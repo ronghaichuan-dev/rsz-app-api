@@ -18,6 +18,9 @@ type (
 		// 事务内完成：解散本人 owner 的圈子 -> 移除所有圈子成员关系 -> 撤销会话
 		// -> 清理授权绑定 -> 软删账号 -> 清当前圈子选择。业务历史保留供审计。
 		DeleteAccount(ctx context.Context, in v1.AccountDeleteReq) (*v1.AccountDeleteOutput, error)
+		// AccountOAuthCallback 处理 Google 授权码回调，验证身份后注销对应账号。
+		// 公开接口，无需 JWT；身份由 Google 授权码与绑定关系保证。
+		AccountOAuthCallback(ctx context.Context, in v1.AccountOAuthCallbackReq) (*v1.AccountOAuthCallbackOutput, error)
 		// GetAnalyticsSummary 查询成员任务完成数或星星数量统计汇总。
 		GetAnalyticsSummary(ctx context.Context, in v1.AnalyticsSummaryReq) (*v1.AnalyticsSummaryOutput, error)
 		// ListCompletedTasks 查询成员已完成任务明细。
@@ -71,11 +74,20 @@ type (
 		// SendTaskReminders 扫描到达提醒时间的待完成任务实例，通知被分配成员。
 		// 每个 occurrence 只提醒一次（occurrence.remind_sent CAS 去重）。
 		SendTaskReminders(ctx context.Context) error
+		// SendDailyReminders 按用户设置的本地时区发送每日提醒。
+		// 由 server 层 cron 每分钟调用；每个用户每个当地日期只写一条通知。
+		SendDailyReminders(ctx context.Context) error
+		// DispatchPushDeliveries 派发推送待发记录。
+		// 仅 iOS + 已配置 APNs 时实际发送；其他平台或缺少凭据时标记跳过。
+		DispatchPushDeliveries(ctx context.Context) error
 		// CreateReward 创建奖励并保存可兑换成员分配。
 		CreateReward(ctx context.Context, in v1.RewardCreateReq) (*v1.RewardCreateOutput, error)
 		// UpdateReward 管理员编辑奖励：更新奖励定义并按入参重建可兑换成员分配。
 		// 已发生的兑换记录与星星流水不随编辑变更，保持历史账目不变。
 		UpdateReward(ctx context.Context, in v1.RewardUpdateReq) (*v1.RewardUpdateOutput, error)
+		// DeleteReward 管理员删除奖励：CAS 软删定义，保留兑换记录与星星流水。
+		// 待兑现记录仍可通过 HandleExchange 处理；重复删除返回 404。
+		DeleteReward(ctx context.Context, in v1.RewardDeleteReq) (*v1.RewardDeleteOutput, error)
 		// ListRewards 查询圈子奖励列表。
 		ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.RewardListOutput, error)
 		// RedeemReward 兑换奖励，在事务内校验余额和重复周期并扣减星星。
@@ -84,6 +96,10 @@ type (
 		ListExchanges(ctx context.Context, in v1.ExchangeListReq) (*v1.ExchangeListOutput, error)
 		// HandleExchange 处理兑换兑现状态，撤销时回滚星星。
 		HandleExchange(ctx context.Context, in v1.ExchangeHandleReq) (*v1.ExchangeHandleOutput, error)
+		// SaveDeviceNotification 登记或更新当前账号的设备令牌与推送偏好，同一设备重复提交按更新处理。
+		SaveDeviceNotification(ctx context.Context, in v1.DeviceNotificationSaveReq) (*v1.DeviceNotificationSaveOutput, error)
+		// DeleteDeviceNotification 解绑设备令牌，重复解绑按成功处理。
+		DeleteDeviceNotification(ctx context.Context, in v1.DeviceNotificationDeleteReq) (*v1.DeviceNotificationDeleteOutput, error)
 		// ListNotifications 查询当前用户的通知列表。
 		ListNotifications(ctx context.Context, in v1.NotificationListReq) (*v1.NotificationListOutput, error)
 		// ReadNotification 标记通知已读，仅允许通知接收人操作。

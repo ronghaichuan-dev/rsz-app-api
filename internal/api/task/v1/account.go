@@ -30,3 +30,20 @@ type AccountDeleteReq struct {
 type AccountDeleteOutput struct {
 	UserId uint64 `json:"userId" dc:"已注销账号编号"`
 }
+
+// AccountOAuthCallbackReq 是 Google OAuth 授权码回调请求（公开接口，浏览器重定向）。
+// Google 在用户授权后把 code 与 state 回传到 redirect_uri，state 透传自前端的 actionType。
+type AccountOAuthCallbackReq struct {
+	g.Meta `path:"/account/oauth2callback" method:"get" tags:"任务积分账号" summary:"Google 授权码回调，验证身份后注销账号"`
+	Code   string `json:"code" v:"required" dc:"Google 授权码"`
+	State  string `json:"state" v:"in:,deleteAccount,deleteData" dc:"透传的操作类型：deleteAccount=删除账户、deleteData=删除所有数据"`
+	Error  string `json:"error" dc:"用户取消授权时 Google 返回的错误码"`
+}
+
+// AccountOAuthCallbackOutput 是 OAuth 回调的业务输出。
+type AccountOAuthCallbackOutput struct {
+	UserId      uint64 `json:"userId" dc:"已注销账号编号；未找到绑定账号时为0"`
+	ActionType  string `json:"actionType" dc:"透传的操作类型"`
+	Cancelled   bool   `json:"cancelled" dc:"用户是否取消授权"`
+	RedirectUrl string `json:"redirectUrl" dc:"完成后前端结果页地址"`
+}

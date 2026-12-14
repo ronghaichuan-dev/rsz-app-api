@@ -46,6 +46,12 @@ const (
 	TaskRequestDedupTable = "task_request_deduplication"
 	// TaskUploadFileTable 是 task 上传文件登记表名。
 	TaskUploadFileTable = "task_upload_file"
+	// TaskDeviceNotificationTable 是 task 设备推送令牌与偏好表名。
+	TaskDeviceNotificationTable = "task_device_notification"
+	// TaskPushDeliveryTable 是 task 推送待发表。
+	TaskPushDeliveryTable = "task_push_delivery"
+	// TaskDailyReminderDeliveryTable 是每日提醒按用户当地日期的去重表。
+	TaskDailyReminderDeliveryTable = "task_daily_reminder_delivery"
 
 	// TaskUploadUsageAvatar 表示头像用途。
 	TaskUploadUsageAvatar = "avatar"
@@ -117,6 +123,20 @@ const (
 	TaskNotifyRewardAdded = "reward_added"
 	// TaskNotifyTaskResetByManager 表示管理员重置任务通知成员。
 	TaskNotifyTaskResetByManager = "task_reset_by_manager"
+	// TaskNotifyDailyReminder 表示服务端按用户时区发送的每日提醒。
+	TaskNotifyDailyReminder = "daily_reminder"
+
+	// 奖励列表回传给指定成员的兑换状态。
+	// TaskRedeemAvailable 表示可以立即兑换。
+	TaskRedeemAvailable = "available"
+	// TaskRedeemCooldown 表示仍在冷却期。
+	TaskRedeemCooldown = "cooldown"
+	// TaskRedeemExchangedOut 表示一次性奖励已兑换，不可重复兑换。
+	TaskRedeemExchangedOut = "exchanged_out"
+	// TaskRedeemNotAssigned 表示奖励未分配给该成员。
+	TaskRedeemNotAssigned = "not_assigned"
+	// TaskRedeemInsufficientStars 表示星星余额不足。
+	TaskRedeemInsufficientStars = "insufficient_stars"
 
 	// TaskExchangePending 表示兑换待兑现。
 	TaskExchangePending = "pending"
@@ -162,4 +182,8 @@ const (
 	TaskWeekStartMonday = "monday"
 	// TaskWeekStartSunday 表示周日起始。
 	TaskWeekStartSunday = "sunday"
+
+	// 每日提醒默认值：服务端按该时区在 HH:mm 调度。
+	TaskDefaultDailyReminderTime     = "09:00"
+	TaskDefaultDailyReminderTimezone = "Asia/Shanghai"
 )

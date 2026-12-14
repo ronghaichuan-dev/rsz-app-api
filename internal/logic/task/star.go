@@ -2,8 +2,11 @@ package task
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gcode"
@@ -28,20 +31,57 @@ func (s *sTask) GetStarBalance(ctx context.Context, memberId uint64) (*v1.StarBa
 	return &v1.StarBalanceOutput{MemberId: memberId, Balance: balance}, nil
 }
 
-// ListStarLedger 查询成员星星流水，按时间倒序返回。
+// ListStarLedger 查询成员星星流水：按 created_at+id 稳定倒序，
+// 支持按指定时区的日期范围过滤，并提供 offset 与 keyset 两种分页方式。
 func (s *sTask) ListStarLedger(ctx context.Context, in v1.StarLedgerListReq) (*v1.StarLedgerListOutput, error) {
+	timezone := strings.TrimSpace(in.Timezone)
+	if timezone == "" {
+		timezone = "UTC"
+	}
+	location, err := time.LoadLocation(timezone)
+	if err != nil {
+		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "invalid timezone")
+	}
 	model := utils.TaskDB(ctx).Model(consts.TaskStarLedgerTable).Ctx(ctx).
 		Where("member_id", in.MemberId)
 	if changeType := strings.TrimSpace(in.ChangeType); changeType != "" {
 		model = model.Where("change_type", changeType)
 	}
+	if start, end, err := ledgerDateRange(in.StartDate, in.EndDate, location); err != nil {
+		return nil, err
+	} else {
+		if start > 0 {
+			model = model.WhereGTE("created_at", start)
+		}
+		if end > 0 {
+			model = model.WhereLTE("created_at", end)
+		}
+	}
 	limit := in.Limit
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	records, err := model.OrderDesc("id").Limit(limit).All()
+	offset := in.Offset
+	if offset < 0 {
+		offset = 0
+	}
+	if cursor := strings.TrimSpace(in.Cursor); cursor != "" {
+		createdAt, lastId, err := decodeLedgerCursor(cursor)
+		if err != nil {
+			return nil, err
+		}
+		model = model.Where("(created_at < ? OR (created_at = ? AND id < ?))", createdAt, createdAt, lastId)
+		offset = 0
+	}
+	records, err := model.Clone().
+		Order("created_at DESC,id DESC").
+		Limit(offset, limit+1).All()
 	if err != nil {
 		return nil, err
+	}
+	hasMore := len(records) > limit
+	if hasMore {
+		records = records[:limit]
 	}
 	items := make([]v1.StarLedgerItem, 0, len(records))
 	for _, record := range records {
@@ -54,7 +94,72 @@ func (s *sTask) ListStarLedger(ctx context.Context, in v1.StarLedgerListReq) (*v
 			CreatedAt:    utils.ParseDBTimeSec(record["created_at"]),
 		})
 	}
-	return &v1.StarLedgerListOutput{List: items}, nil
+	out := &v1.StarLedgerListOutput{
+		List:     items,
+		HasMore:  hasMore,
+		Timezone: timezone,
+	}
+	if hasMore && len(items) > 0 {
+		last := items[len(items)-1]
+		out.NextCursor = encodeLedgerCursor(last.CreatedAt, last.Id)
+	}
+	if in.Cursor == "" {
+		out.NextOffset = offset + len(items)
+	}
+	return out, nil
+}
+
+// ledgerDateRange 把 yyyy-MM-dd 日期按指定时区换算为包含两端的 Unix 秒区间。
+func ledgerDateRange(startDate, endDate string, location *time.Location) (start, end int64, err error) {
+	if strings.TrimSpace(startDate) == "" && strings.TrimSpace(endDate) == "" {
+		return 0, 0, nil
+	}
+	if strings.TrimSpace(startDate) != "" {
+		parsed, parseErr := time.ParseInLocation(consts.DateLayout, strings.TrimSpace(startDate), location)
+		if parseErr != nil {
+			return 0, 0, gerror.NewCode(gcode.CodeInvalidParameter, "invalid startDate")
+		}
+		start = parsed.Unix()
+	}
+	if strings.TrimSpace(endDate) != "" {
+		parsed, parseErr := time.ParseInLocation(consts.DateLayout, strings.TrimSpace(endDate), location)
+		if parseErr != nil {
+			return 0, 0, gerror.NewCode(gcode.CodeInvalidParameter, "invalid endDate")
+		}
+		// 用当地次日零点减一秒，避免 DST 变化时 24h 加法跨错日期。
+		end = time.Date(parsed.Year(), parsed.Month(), parsed.Day()+1, 0, 0, 0, 0, location).Unix() - 1
+	}
+	if start > 0 && end > 0 && start > end {
+		return 0, 0, gerror.NewCode(gcode.CodeInvalidParameter, "endDate must not be before startDate")
+	}
+	return start, end, nil
+}
+
+// encodeLedgerCursor 把 (createdAt,id) 编码为不透明游标。
+func encodeLedgerCursor(createdAt int64, id uint64) string {
+	raw := fmt.Sprintf("%d:%d", createdAt, id)
+	return base64.RawURLEncoding.EncodeToString([]byte(raw))
+}
+
+// decodeLedgerCursor 解析游标，格式错误时返回参数错误。
+func decodeLedgerCursor(cursor string) (int64, uint64, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(cursor)
+	if err != nil {
+		return 0, 0, gerror.NewCode(gcode.CodeInvalidParameter, "invalid cursor")
+	}
+	parts := strings.Split(string(raw), ":")
+	if len(parts) != 2 {
+		return 0, 0, gerror.NewCode(gcode.CodeInvalidParameter, "invalid cursor")
+	}
+	createdAt, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil || createdAt < 0 {
+		return 0, 0, gerror.NewCode(gcode.CodeInvalidParameter, "invalid cursor")
+	}
+	id, err := strconv.ParseUint(parts[1], 10, 64)
+	if err != nil || id == 0 {
+		return 0, 0, gerror.NewCode(gcode.CodeInvalidParameter, "invalid cursor")
+	}
+	return createdAt, id, nil
 }
 
 // AdjustStars 手工调整星星余额，在事务内写流水并更新余额投影。

@@ -64,3 +64,16 @@ oss:
   accessKeyId: ""
   accessKeySecret: ""
   # 上传目录按服务名自动隔离（如 task/），无需在此配置
+
+# APNs 后台推送：未配置时通知仍入队，但派发器会标记为 skipped，不会无限重试。
+push:
+  apns:
+    enabled: false
+    # iOS App 的 bundle id，作为 apns-topic
+    topic: ""
+    keyId: ""
+    teamId: ""
+    # Apple .p8 私钥原文（PEM）；仅后端持有，不下发前端
+    privateKey: ""
+    # true 使用 sandbox APNs 网关
+    sandbox: false

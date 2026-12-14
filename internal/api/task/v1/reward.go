@@ -40,11 +40,22 @@ type RewardUpdateOutput struct {
 	RewardId uint64 `json:"rewardId" dc:"奖励编号"`
 }
 
+// RewardDeleteReq 是删除奖励请求。
+type RewardDeleteReq struct {
+	g.Meta   `path:"/rewards/{rewardId}" method:"delete" tags:"任务积分奖励" summary:"删除奖励"`
+	RewardId uint64 `json:"rewardId" v:"required|min:1" dc:"奖励编号"`
+}
+
+// RewardDeleteOutput 是删除奖励业务输出。
+type RewardDeleteOutput struct {
+	RewardId uint64 `json:"rewardId" dc:"奖励编号"`
+}
+
 // RewardListReq 是奖励列表请求。
 type RewardListReq struct {
 	g.Meta   `path:"/rewards" method:"get" tags:"任务积分奖励" summary:"查询奖励列表"`
 	CircleId uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
-	MemberId uint64 `json:"memberId" dc:"成员编号筛选"`
+	MemberId uint64 `json:"memberId" dc:"成员编号筛选；传入时同时回传该成员的兑换状态和下次可兑换时间"`
 	Limit    int    `json:"limit" v:"min:0|max:200" dc:"每页条数"`
 }
 
@@ -54,15 +65,26 @@ type RewardListOutput struct {
 }
 
 // RewardListItem 是奖励列表项。
+//
+// 冷却口径：nextAvailableAt 是 UTC Unix 秒（10 位）；0 表示当前无需等待，
+// 既可能是没有冷却，也可能是上次冷却已结束。永久不可再兑换（repeatRule=none
+// 且已兑现过）时 redeemStatus=exchanged_out、nextAvailableAt=0。
+// 未传 memberId 时 redeemStatus 为空串、redeemable=false、nextAvailableAt=0，
+// 前端应忽略这三个字段。
 type RewardListItem struct {
-	RewardId     uint64 `json:"rewardId" dc:"奖励编号"`
-	Name         string `json:"name" dc:"奖励名称"`
-	Description  string `json:"description" dc:"奖励描述"`
-	Icon         string `json:"icon" dc:"奖励图标"`
-	PhotoAssetId string `json:"photoAssetId" dc:"奖励照片资源编号，字符串类型；值可能是纯数字字符串，前端勿转成number"`
-	PhotoUrl     string `json:"photoUrl" dc:"奖励照片可访问地址"`
-	CostStars    int    `json:"costStars" dc:"兑换所需星星数"`
-	RepeatRule   string `json:"repeatRule" dc:"重复兑换规则：none=不重复、day=每天、week=每周、month=每月"`
+	RewardId        uint64   `json:"rewardId" dc:"奖励编号"`
+	Name            string   `json:"name" dc:"奖励名称"`
+	Description     string   `json:"description" dc:"奖励描述"`
+	Icon            string   `json:"icon" dc:"奖励图标"`
+	PhotoAssetId    string   `json:"photoAssetId" dc:"奖励照片资源编号，字符串类型；值可能是纯数字字符串，前端勿转成number"`
+	PhotoUrl        string   `json:"photoUrl" dc:"奖励照片可访问地址"`
+	CostStars       int      `json:"costStars" dc:"兑换所需星星数"`
+	RepeatRule      string   `json:"repeatRule" dc:"重复兑换规则：none=不重复、day=每天、week=每周、month=每月"`
+	CooldownDays    int      `json:"cooldownDays" dc:"兑换冷却天数；0表示使用 repeatRule 默认间隔"`
+	MemberIds       []uint64 `json:"memberIds" dc:"可兑换成员编号列表"`
+	Redeemable      bool     `json:"redeemable" dc:"传入memberId时：当前成员是否可以立即兑换；未传时为false"`
+	RedeemStatus    string   `json:"redeemStatus" dc:"传入memberId时的兑换状态：available可兑换/cooldown冷却中/exchanged_out已兑换且不可重复/not_assigned未分配给该成员/insufficient_stars星星不足；未传时为空串"`
+	NextAvailableAt int64    `json:"nextAvailableAt" dc:"传入memberId时：下次可兑换的UTC Unix秒；0表示无需等待或永久不可兑换，需结合redeemStatus判断"`
 }
 
 // RewardRedeemReq 是兑换奖励请求。

@@ -86,7 +86,16 @@ func (s *sTask) DeleteAccount(ctx context.Context, in v1.AccountDeleteReq) (*v1.
 	if err != nil {
 		return nil, err
 	}
-	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+	if err = s.deleteAccountByUserId(ctx, userId); err != nil {
+		return nil, err
+	}
+	return &v1.AccountDeleteOutput{UserId: userId}, nil
+}
+
+// deleteAccountByUserId 执行注销账号的实际事务，供带登录态的 DeleteAccount
+// 与无登录态的 OAuth 回调（凭 Google 身份定位账号）共用。
+func (s *sTask) deleteAccountByUserId(ctx context.Context, userId uint64) error {
+	err := utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		now := utils.NowUnix()
 
 		// 1. 本人作为 owner 的圈子全部解散（软删 + 成员失效）。
@@ -129,8 +138,12 @@ func (s *sTask) DeleteAccount(ctx context.Context, in v1.AccountDeleteReq) (*v1.
 			return err
 		}
 
-		// 5. 清理当前圈子选择与上传文件登记。
+		// 5. 清理当前圈子选择、上传文件登记与设备推送令牌。
 		if _, err = tx.Model(consts.TaskCircleSelectionTable).Ctx(ctx).
+			Where("user_id", userId).Delete(); err != nil {
+			return err
+		}
+		if _, err = tx.Model(consts.TaskDeviceNotificationTable).Ctx(ctx).
 			Where("user_id", userId).Delete(); err != nil {
 			return err
 		}
@@ -160,8 +173,5 @@ func (s *sTask) DeleteAccount(ctx context.Context, in v1.AccountDeleteReq) (*v1.
 		}
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return &v1.AccountDeleteOutput{UserId: userId}, nil
+	return err
 }

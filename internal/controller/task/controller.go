@@ -125,6 +125,11 @@ func (c *Controller) UpdateReward(ctx context.Context, req *v1.RewardUpdateReq) 
 	return service.Task().UpdateReward(ctx, *req)
 }
 
+// DeleteReward 处理删除奖励请求。
+func (c *Controller) DeleteReward(ctx context.Context, req *v1.RewardDeleteReq) (*v1.RewardDeleteOutput, error) {
+	return service.Task().DeleteReward(ctx, *req)
+}
+
 // ListRewards 处理奖励列表请求。
 func (c *Controller) ListRewards(ctx context.Context, req *v1.RewardListReq) (*v1.RewardListOutput, error) {
 	return service.Task().ListRewards(ctx, *req)
@@ -143,6 +148,16 @@ func (c *Controller) ListExchanges(ctx context.Context, req *v1.ExchangeListReq)
 // HandleExchange 处理兑换状态请求。
 func (c *Controller) HandleExchange(ctx context.Context, req *v1.ExchangeHandleReq) (*v1.ExchangeHandleOutput, error) {
 	return service.Task().HandleExchange(ctx, *req)
+}
+
+// SaveDeviceNotification 处理设备令牌登记或更新请求。
+func (c *Controller) SaveDeviceNotification(ctx context.Context, req *v1.DeviceNotificationSaveReq) (*v1.DeviceNotificationSaveOutput, error) {
+	return service.Task().SaveDeviceNotification(ctx, *req)
+}
+
+// DeleteDeviceNotification 处理设备令牌解绑请求。
+func (c *Controller) DeleteDeviceNotification(ctx context.Context, req *v1.DeviceNotificationDeleteReq) (*v1.DeviceNotificationDeleteOutput, error) {
+	return service.Task().DeleteDeviceNotification(ctx, *req)
 }
 
 // ListNotifications 处理通知列表请求。
@@ -198,6 +213,11 @@ func (c *Controller) UpdateAccount(ctx context.Context, req *v1.AccountUpdateReq
 // DeleteAccount 处理账号注销请求。
 func (c *Controller) DeleteAccount(ctx context.Context, req *v1.AccountDeleteReq) (*v1.AccountDeleteOutput, error) {
 	return service.Task().DeleteAccount(ctx, *req)
+}
+
+// AccountOAuthCallback 处理 Google 授权码回调请求。
+func (c *Controller) AccountOAuthCallback(ctx context.Context, req *v1.AccountOAuthCallbackReq) (*v1.AccountOAuthCallbackOutput, error) {
+	return service.Task().AccountOAuthCallback(ctx, *req)
 }
 
 // UploadFile 处理后端代理上传图片请求。

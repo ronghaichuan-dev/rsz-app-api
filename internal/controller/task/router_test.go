@@ -31,7 +31,10 @@ func TestTaskRoutesRegistered(t *testing.T) {
 		"POST /v1/rewards",
 		"GET /v1/rewards",
 		"PUT /v1/rewards/{rewardId}",
+		"DELETE /v1/rewards/{rewardId}",
 		"POST /v1/rewards/{rewardId}/redeem",
+		"PUT /v1/devices/notification",
+		"DELETE /v1/devices/notification/{deviceId}",
 	}
 	for _, route := range want {
 		if !registered[route] {

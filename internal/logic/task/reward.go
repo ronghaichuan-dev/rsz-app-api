@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"sort"
 	"strings"
 	"time"
 
@@ -178,6 +179,8 @@ func parseDateEndSec(date string) int64 {
 }
 
 // ListRewards 查询圈子奖励列表。
+// 传入 memberId 时，额外回传该成员的兑换状态与下次可兑换时间；
+// 未传 memberId 时仍返回每个奖励的 cooldownDays 和 memberIds。
 func (s *sTask) ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.RewardListOutput, error) {
 	userId, err := currentUserId(ctx)
 	if err != nil {
@@ -192,32 +195,172 @@ func (s *sTask) ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.Rewar
 	model := utils.TaskDB(ctx).Model(consts.TaskRewardDefinitionTable+" r").Ctx(ctx).
 		Fields("r.*").
 		Where("r.circle_id", in.CircleId).Where("r.status", 1).Where("r.deleted_at", 0)
-	if in.MemberId > 0 {
-		model = model.LeftJoin(consts.TaskRewardAssignmentTable+" ra", "ra.reward_id = r.id").
-			Where("ra.member_id", in.MemberId)
-	}
 	limit := in.Limit
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	records, err := model.OrderDesc("id").Limit(limit).All()
+	records, err := model.OrderDesc("r.id").Limit(limit).All()
 	if err != nil {
 		return nil, err
 	}
+	rewardIds := make([]uint64, 0, len(records))
+	for _, record := range records {
+		rewardIds = append(rewardIds, record["id"].Uint64())
+	}
+
+	// 批量读取分配名单，避免逐条查询。
+	assignedMembers := make(map[uint64]map[uint64]bool, len(rewardIds))
+	if len(rewardIds) > 0 {
+		rows, err := utils.TaskDB(ctx).Model(consts.TaskRewardAssignmentTable).Ctx(ctx).
+			Fields("reward_id,member_id").WhereIn("reward_id", rewardIds).Order("id ASC").All()
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			rewardId := row["reward_id"].Uint64()
+			if assignedMembers[rewardId] == nil {
+				assignedMembers[rewardId] = make(map[uint64]bool)
+			}
+			assignedMembers[rewardId][row["member_id"].Uint64()] = true
+		}
+	}
+
+	// 批量读取该成员每个奖励最近一次已兑现时间；只查一次余额用于回显。
+	lastRedeemed := make(map[uint64]int64, len(rewardIds))
+	balance := 0
+	if in.MemberId > 0 && len(rewardIds) > 0 {
+		rows, err := utils.TaskDB(ctx).Model(consts.TaskRewardExchangeTable).Ctx(ctx).
+			Fields("reward_id,MAX(exchanged_at) AS last_exchanged_at").
+			WhereIn("reward_id", rewardIds).
+			Where("member_id", in.MemberId).
+			Where("status", consts.TaskExchangeRedeemed).
+			Group("reward_id").All()
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			lastRedeemed[row["reward_id"].Uint64()] = utils.ParseDBTimeSec(row["last_exchanged_at"])
+		}
+		balanceRecord, err := utils.TaskDB(ctx).Model(consts.TaskStarBalanceTable).Ctx(ctx).
+			Fields("balance").Where("member_id", in.MemberId).One()
+		if err != nil {
+			return nil, err
+		}
+		if !balanceRecord.IsEmpty() {
+			balance = balanceRecord["balance"].Int()
+		}
+	}
+
+	now := utils.NowUnix()
 	items := make([]v1.RewardListItem, 0, len(records))
 	for _, record := range records {
+		rewardId := record["id"].Uint64()
+		memberIds := make([]uint64, 0, len(assignedMembers[rewardId]))
+		for memberId := range assignedMembers[rewardId] {
+			memberIds = append(memberIds, memberId)
+		}
+		sort.Slice(memberIds, func(i, j int) bool { return memberIds[i] < memberIds[j] })
+		redeemStatus, redeemable, nextAvailableAt := rewardRedeemState(
+			record, in.MemberId, assignedMembers[rewardId], lastRedeemed[rewardId], balance, now)
 		items = append(items, v1.RewardListItem{
-			RewardId:     record["id"].Uint64(),
-			Name:         record["name"].String(),
-			Description:  record["description"].String(),
-			Icon:         record["icon"].String(),
-			PhotoAssetId: record["photo_asset_id"].String(),
-			PhotoUrl:     resolveUploadedFileUrl(ctx, record["photo_asset_id"].String()),
-			CostStars:    record["cost_stars"].Int(),
-			RepeatRule:   record["repeat_rule"].String(),
+			RewardId:        rewardId,
+			Name:            record["name"].String(),
+			Description:     record["description"].String(),
+			Icon:            record["icon"].String(),
+			PhotoAssetId:    record["photo_asset_id"].String(),
+			PhotoUrl:        resolveUploadedFileUrl(ctx, record["photo_asset_id"].String()),
+			CostStars:       record["cost_stars"].Int(),
+			RepeatRule:      record["repeat_rule"].String(),
+			CooldownDays:    record["cooldown_days"].Int(),
+			MemberIds:       memberIds,
+			Redeemable:      redeemable,
+			RedeemStatus:    redeemStatus,
+			NextAvailableAt: nextAvailableAt,
 		})
 	}
 	return &v1.RewardListOutput{List: items}, nil
+}
+
+// rewardRedeemState 按与兑换接口完全相同的冷却规则计算列表回显状态。
+// nextAvailableAt 为 UTC Unix 秒；0 表示无需等待（需结合 redeemStatus 判断）。
+func rewardRedeemState(reward gdb.Record, memberId uint64, assigned map[uint64]bool,
+	lastRedeemed int64, balance int, now int64) (status string, redeemable bool, nextAvailableAt int64) {
+	if memberId == 0 {
+		return "", false, 0
+	}
+	if !assigned[memberId] {
+		return consts.TaskRedeemNotAssigned, false, 0
+	}
+	cooldownSeconds, onceOnly := rewardCooldownSeconds(reward)
+	if onceOnly && lastRedeemed > 0 {
+		return consts.TaskRedeemExchangedOut, false, 0
+	}
+	if cooldownSeconds > 0 && lastRedeemed > 0 {
+		if next := lastRedeemed + int64(cooldownSeconds); next > now {
+			return consts.TaskRedeemCooldown, false, next
+		}
+	}
+	if balance < reward["cost_stars"].Int() {
+		return consts.TaskRedeemInsufficientStars, false, 0
+	}
+	return consts.TaskRedeemAvailable, true, 0
+}
+
+// rewardCooldownSeconds 返回冷却秒数；onceOnly=true 表示该规则下最多兑换一次。
+// cooldownDays>0 时优先使用自定义天数，否则 day/week/month 分别按 1/7/30 天。
+func rewardCooldownSeconds(reward gdb.Record) (seconds int, onceOnly bool) {
+	if days := reward["cooldown_days"].Int(); days > 0 {
+		return days * 86400, false
+	}
+	switch strings.TrimSpace(reward["repeat_rule"].String()) {
+	case consts.TaskRepeatRuleNone:
+		return 0, true
+	case consts.TaskRepeatRuleDay:
+		return 86400, false
+	case consts.TaskRepeatRuleWeek:
+		return 7 * 86400, false
+	case consts.TaskRepeatRuleMonth:
+		return 30 * 86400, false
+	default:
+		return 0, false
+	}
+}
+
+// DeleteReward 管理员删除奖励：CAS 软删定义，保留兑换记录与星星流水。
+// 待兑现记录仍可通过兑换状态接口处理；重复删除返回 404。
+func (s *sTask) DeleteReward(ctx context.Context, in v1.RewardDeleteReq) (*v1.RewardDeleteOutput, error) {
+	userId, err := currentUserId(ctx)
+	if err != nil {
+		return nil, err
+	}
+	reward, err := utils.TaskDB(ctx).Model(consts.TaskRewardDefinitionTable).Ctx(ctx).
+		Where("id", in.RewardId).Where("status", 1).Where("deleted_at", 0).One()
+	if err != nil {
+		return nil, err
+	}
+	if reward.IsEmpty() {
+		return nil, gerror.NewCode(gcode.CodeNotFound, "reward not found")
+	}
+	if ok, err := s.isCircleManager(ctx, reward["circle_id"].Uint64(), userId); err != nil || !ok {
+		if err != nil {
+			return nil, err
+		}
+		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle manager role required")
+	}
+	result, err := utils.TaskDB(ctx).Model(consts.TaskRewardDefinitionTable).Ctx(ctx).
+		Where("id", in.RewardId).Where("status", 1).Where("deleted_at", 0).
+		Data(map[string]any{"status": 0, "deleted_at": utils.NowUnix()}).Update()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	if rows == 0 {
+		return nil, gerror.NewCode(gcode.CodeNotFound, "reward not found")
+	}
+	return &v1.RewardDeleteOutput{RewardId: in.RewardId}, nil
 }
 
 // RedeemReward 兑换奖励，在事务内校验余额和重复周期并扣减星星。
@@ -367,8 +510,8 @@ func (s *sTask) memberCanRedeemInTx(ctx context.Context, tx gdb.TX, rewardId, me
 }
 
 // checkRewardCooldownInTx 按重复规则校验成员是否处于兑换冷却期。
+// 冷却计算复用 rewardCooldownSeconds，与列表回显的 nextAvailableAt 保持同一口径。
 func (s *sTask) checkRewardCooldownInTx(ctx context.Context, tx gdb.TX, reward gdb.Record, memberId uint64) error {
-	rule := strings.TrimSpace(reward["repeat_rule"].String())
 	last, err := tx.Model(consts.TaskRewardExchangeTable).Ctx(ctx).
 		Where("reward_id", reward["id"]).Where("member_id", memberId).
 		Where("status", consts.TaskExchangeRedeemed).
@@ -379,23 +522,14 @@ func (s *sTask) checkRewardCooldownInTx(ctx context.Context, tx gdb.TX, reward g
 	if last.IsEmpty() {
 		return nil
 	}
-	cooldown := reward["cooldown_days"].Int()
-	if cooldown <= 0 {
-		switch rule {
-		case consts.TaskRepeatRuleNone:
-			return gerror.NewCode(gcode.CodeInvalidParameter, "reward can only be redeemed once")
-		case consts.TaskRepeatRuleDay:
-			cooldown = 1
-		case consts.TaskRepeatRuleWeek:
-			cooldown = 7
-		case consts.TaskRepeatRuleMonth:
-			cooldown = 30
-		}
+	cooldownSeconds, onceOnly := rewardCooldownSeconds(reward)
+	if onceOnly {
+		return gerror.NewCode(gcode.CodeInvalidParameter, "reward can only be redeemed once")
 	}
-	if cooldown <= 0 {
+	if cooldownSeconds <= 0 {
 		return nil
 	}
-	if time.Since(time.Unix(utils.ParseDBTimeSec(last["exchanged_at"]), 0)) < time.Duration(cooldown)*24*time.Hour {
+	if utils.NowUnix() < utils.ParseDBTimeSec(last["exchanged_at"])+int64(cooldownSeconds) {
 		return gerror.NewCode(gcode.CodeInvalidParameter, "reward is in cooldown period")
 	}
 	return nil

@@ -9,16 +9,27 @@ type StarBalanceOutput struct {
 }
 
 // StarLedgerListReq 是星星流水列表请求。
+// 日期按 timezone 对应的当地日历日解释（默认 UTC），区间两端均包含。
+// cursor 优先于 offset；首次请求不传 cursor，后续传上一页的 nextCursor。
 type StarLedgerListReq struct {
 	g.Meta     `path:"/stars/ledger" method:"get" tags:"任务积分星星" summary:"查询星星流水"`
 	MemberId   uint64 `json:"memberId" v:"required|min:1" dc:"成员编号"`
 	ChangeType string `json:"changeType" v:"in:,task_completion,task_cancel,reward_exchange,adjustment,task_penalty,task_reset" dc:"流水类型筛选，不传返回全部：task_completion=任务完成、task_cancel=任务取消、task_reset=任务重置、reward_exchange=奖励兑换、adjustment=手工调整、task_penalty=超时惩罚"`
+	StartDate  string `json:"startDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"起始日期yyyy-MM-dd，按timezone解释为当地00:00:00"`
+	EndDate    string `json:"endDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期yyyy-MM-dd，按timezone解释为当地23:59:59"`
+	Timezone   string `json:"timezone" dc:"日期口径IANA时区，如Asia/Shanghai；默认UTC"`
+	Offset     int    `json:"offset" v:"min:0" dc:"偏移量，默认0；传cursor时忽略"`
+	Cursor     string `json:"cursor" dc:"上一页返回的nextCursor，稳定游标分页；优先于offset"`
 	Limit      int    `json:"limit" v:"min:0|max:200" dc:"每页条数，默认50"`
 }
 
 // StarLedgerListOutput 是星星流水列表业务输出。
 type StarLedgerListOutput struct {
-	List []StarLedgerItem `json:"list" dc:"流水列表"`
+	List       []StarLedgerItem `json:"list" dc:"流水列表"`
+	HasMore    bool             `json:"hasMore" dc:"是否还有下一页"`
+	NextCursor string           `json:"nextCursor" dc:"下一页游标；hasMore=false时为空串"`
+	NextOffset int              `json:"nextOffset" dc:"下一页偏移量；使用cursor分页时为0"`
+	Timezone   string           `json:"timezone" dc:"本次日期过滤采用的时区"`
 }
 
 // StarLedgerItem 是星星流水项。

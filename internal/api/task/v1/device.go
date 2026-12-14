@@ -1,0 +1,41 @@
+package v1
+
+import "github.com/gogf/gf/v2/frame/g"
+
+const (
+	// DevicePlatformIOS 表示 iOS（APNs）。
+	DevicePlatformIOS = "ios"
+	// DevicePlatformAndroid 表示 Android。
+	DevicePlatformAndroid = "android"
+	// DevicePlatformWeb 表示 Web。
+	DevicePlatformWeb = "web"
+)
+
+// DeviceNotificationSaveReq 是登记或更新设备令牌请求。
+// 同一账号同一 deviceId 重复提交按更新处理；deviceToken 为空表示仅更新偏好。
+type DeviceNotificationSaveReq struct {
+	g.Meta        `path:"/devices/notification" method:"put" tags:"任务积分设备" summary:"登记或更新设备推送令牌"`
+	DeviceId      string `json:"deviceId" v:"required|max-length:128" dc:"客户端设备编号"`
+	Platform      string `json:"platform" v:"in:,ios,android,web" dc:"平台：ios/android/web"`
+	DeviceToken   string `json:"deviceToken" v:"max-length:512" dc:"APNs设备令牌；解绑请调用DELETE接口"`
+	Authorized    bool   `json:"authorized" dc:"是否已授权通知；false时不发送推送"`
+	TaskEnabled   bool   `json:"taskEnabled" dc:"任务类通知是否推送"`
+	RewardEnabled bool   `json:"rewardEnabled" dc:"奖励类通知是否推送"`
+	MemberEnabled bool   `json:"memberEnabled" dc:"成员类通知是否推送"`
+}
+
+// DeviceNotificationSaveOutput 是登记设备令牌业务输出。
+type DeviceNotificationSaveOutput struct {
+	DeviceId string `json:"deviceId" dc:"设备编号"`
+}
+
+// DeviceNotificationDeleteReq 是解绑设备令牌请求。
+type DeviceNotificationDeleteReq struct {
+	g.Meta   `path:"/devices/notification/{deviceId}" method:"delete" tags:"任务积分设备" summary:"解绑设备推送令牌"`
+	DeviceId string `json:"deviceId" v:"required|max-length:128" dc:"客户端设备编号"`
+}
+
+// DeviceNotificationDeleteOutput 是解绑设备令牌业务输出。
+type DeviceNotificationDeleteOutput struct {
+	DeviceId string `json:"deviceId" dc:"设备编号"`
+}
