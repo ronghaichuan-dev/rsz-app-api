@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/os/glog"
 
 	"rslytics-app-api/internal/consts"
 	"rslytics-app-api/internal/utils"
@@ -68,12 +69,21 @@ func insertNotification(ctx context.Context, tx gdb.TX, userId, circleId uint64,
 	if err != nil {
 		return err
 	}
-	return enqueuePushDeliveries(ctx, tx, userId, circleId, title, content, notifyType, referenceId)
+	// 推送入队是通知写入后的附加动作，任何失败都不得 rollback 主业务事务。
+	// 只记录告警日志，通知本身与调用方业务（如创建任务）照常提交。
+	if pushErr := enqueuePushDeliveries(ctx, tx, userId, circleId, title, content, notifyType, referenceId); pushErr != nil {
+		glog.Warningf(ctx, "enqueue push deliveries failed for user %d notifyType %s: %v", userId, notifyType, pushErr)
+	}
+	return nil
 }
 
 // enqueuePushDeliveries 按用户通知总开关和设备分类偏好生成推送待发记录。
 // 设备令牌在进入队列时做快照，后续换令牌不影响已入队消息。
 func enqueuePushDeliveries(ctx context.Context, tx gdb.TX, userId, circleId uint64, title, content, notifyType, referenceId string) error {
+	// 推送未启用时直接跳过，避免主业务写入时产生无谓的设备表查询。
+	if !loadAPNsConfig(ctx).Enabled {
+		return nil
+	}
 	setting, err := tx.Model(consts.TaskUserSettingTable).Ctx(ctx).
 		Fields("notify_enabled").Where("user_id", userId).One()
 	if err != nil {
@@ -82,10 +92,13 @@ func enqueuePushDeliveries(ctx context.Context, tx gdb.TX, userId, circleId uint
 	if !setting.IsEmpty() && setting["notify_enabled"].Int() == 0 {
 		return nil
 	}
+	// GoFrame 的 Where 不支持 Where(column, operator, value) 三参数形式：
+	// Where("device_token", "<>", "") 会被拼成 `device_token` = '<>' 且参数个数不匹配，
+	// 触发数据库操作错误。这里用 WhereNot 生成标准的 column != ?。
 	devices, err := tx.Model(consts.TaskDeviceNotificationTable).Ctx(ctx).
 		Where("user_id", userId).
 		Where("authorized", 1).
-		Where("device_token", "<>", "").
+		WhereNot("device_token", "").
 		All()
 	if err != nil {
 		return err
