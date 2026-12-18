@@ -27,7 +27,7 @@ func (c *Controller) CreateCircle(ctx context.Context, req *v1.CircleCreateReq) 
 
 // ListCircles 处理圈子列表请求。
 func (c *Controller) ListCircles(ctx context.Context, req *v1.CircleListReq) (*v1.CircleListOutput, error) {
-	return service.Task().ListCircles(ctx, req.Role)
+	return service.Task().ListCircles(ctx, *req)
 }
 
 // GetCircleSelection 处理查询当前选中圈子请求。

@@ -16,11 +16,15 @@ type TagItem struct {
 type TagListReq struct {
 	g.Meta   `path:"/tags" method:"get" tags:"任务积分标签" summary:"查询圈子标签列表"`
 	CircleId uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
+	Limit    int    `json:"limit" v:"min:0|max:200" dc:"每页条数，默认50，最大200"`
+	Offset   int    `json:"offset" v:"min:0" dc:"分页偏移量，默认0；翻页时传上一页响应的nextOffset"`
 }
 
 // TagListOutput 是查询标签列表业务输出。
 type TagListOutput struct {
-	List []TagItem `json:"list" dc:"标签列表"`
+	List       []TagItem `json:"list" dc:"当前页标签列表"`
+	HasMore    bool      `json:"hasMore" dc:"是否还有下一页"`
+	NextOffset int       `json:"nextOffset" dc:"下一页偏移量；hasMore=false时为0"`
 }
 
 // TagCreateReq 是创建标签请求。

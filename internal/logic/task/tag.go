@@ -33,15 +33,18 @@ func (s *sTask) ListTags(ctx context.Context, in v1.TagListReq) (*v1.TagListOutp
 	if _, err := s.requireCircleMemberTag(ctx, in.CircleId); err != nil {
 		return nil, err
 	}
+	limit, offset := utils.NormalizePage(in.Limit, in.Offset)
 	records, err := utils.TaskDB(ctx).Model(consts.TaskTagTable).Ctx(ctx).
+		Fields("id,circle_id,name,icon,color,created_at").
 		Where("circle_id", in.CircleId).
 		Where("status", 1).
 		Where("deleted_at", 0).
-		OrderAsc("id").All()
+		OrderAsc("id").Limit(offset, limit+1).All()
 	if err != nil {
 		return nil, err
 	}
-	out := &v1.TagListOutput{List: make([]v1.TagItem, 0, len(records))}
+	records, hasMore, nextOffset := utils.PageSlice(records, limit, offset)
+	out := &v1.TagListOutput{List: make([]v1.TagItem, 0, len(records)), HasMore: hasMore, NextOffset: nextOffset}
 	for _, record := range records {
 		out.List = append(out.List, tagItemFromDB(record))
 	}

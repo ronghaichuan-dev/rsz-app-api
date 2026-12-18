@@ -5,12 +5,15 @@ import "github.com/gogf/gf/v2/frame/g"
 // NotificationListReq 是通知列表请求。
 type NotificationListReq struct {
 	g.Meta `path:"/notifications" method:"get" tags:"任务积分通知" summary:"查询通知列表"`
-	Limit  int `json:"limit" v:"min:0|max:200" dc:"每页条数"`
+	Limit  int `json:"limit" v:"min:0|max:200" dc:"每页条数，默认50，最大200"`
+	Offset int `json:"offset" v:"min:0" dc:"分页偏移量，默认0；翻页时传上一页响应的nextOffset"`
 }
 
 // NotificationListOutput 是通知列表业务输出。
 type NotificationListOutput struct {
-	List []NotificationItem `json:"list" dc:"通知列表"`
+	List       []NotificationItem `json:"list" dc:"当前页通知列表"`
+	HasMore    bool               `json:"hasMore" dc:"是否还有下一页"`
+	NextOffset int                `json:"nextOffset" dc:"下一页偏移量；hasMore=false时为0"`
 }
 
 // NotificationItem 是通知项。

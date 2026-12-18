@@ -56,12 +56,15 @@ type RewardListReq struct {
 	g.Meta   `path:"/rewards" method:"get" tags:"任务积分奖励" summary:"查询奖励列表"`
 	CircleId uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
 	MemberId uint64 `json:"memberId" dc:"成员编号筛选；传入时同时回传该成员的兑换状态和下次可兑换时间"`
-	Limit    int    `json:"limit" v:"min:0|max:200" dc:"每页条数"`
+	Limit    int    `json:"limit" v:"min:0|max:200" dc:"每页条数，默认50，最大200"`
+	Offset   int    `json:"offset" v:"min:0" dc:"分页偏移量，默认0；翻页时传上一页响应的nextOffset"`
 }
 
 // RewardListOutput 是奖励列表业务输出。
 type RewardListOutput struct {
-	List []RewardListItem `json:"list" dc:"奖励列表"`
+	List       []RewardListItem `json:"list" dc:"当前页奖励列表"`
+	HasMore    bool             `json:"hasMore" dc:"是否还有下一页"`
+	NextOffset int              `json:"nextOffset" dc:"下一页偏移量；hasMore=false时为0"`
 }
 
 // RewardListItem 是奖励列表项。
@@ -108,12 +111,15 @@ type ExchangeListReq struct {
 	Status    string `json:"status" v:"in:,pending,redeemed,cancelled" dc:"状态筛选，不传返回全部：pending=待兑现、redeemed=已兑现、cancelled=已撤销"`
 	StartDate string `json:"startDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"起始日期"`
 	EndDate   string `json:"endDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期"`
-	Limit     int    `json:"limit" v:"min:0|max:200" dc:"每页条数"`
+	Limit     int    `json:"limit" v:"min:0|max:200" dc:"每页条数，默认50，最大200"`
+	Offset    int    `json:"offset" v:"min:0" dc:"分页偏移量，默认0；翻页时传上一页响应的nextOffset"`
 }
 
 // ExchangeListOutput 是兑换历史业务输出。
 type ExchangeListOutput struct {
-	List []ExchangeListItem `json:"list" dc:"兑换历史列表"`
+	List       []ExchangeListItem `json:"list" dc:"当前页兑换历史列表"`
+	HasMore    bool               `json:"hasMore" dc:"是否还有下一页"`
+	NextOffset int                `json:"nextOffset" dc:"下一页偏移量；hasMore=false时为0"`
 }
 
 // ExchangeListItem 是兑换历史项。

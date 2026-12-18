@@ -2,7 +2,6 @@ package task
 
 import (
 	"context"
-	"sort"
 	"strings"
 
 	"github.com/gogf/gf/v2/database/gdb"
@@ -51,39 +50,31 @@ func (s *sTask) CreateCircle(ctx context.Context, in v1.CircleCreateReq) (*v1.Ci
 	return out, err
 }
 
-// ListCircles 查询当前用户拥有或加入的圈子及角色。
-func (s *sTask) ListCircles(ctx context.Context, roleFilter string) (*v1.CircleListOutput, error) {
+// ListCircles 查询当前用户拥有或加入的圈子及角色，并按圈子编号分页。
+func (s *sTask) ListCircles(ctx context.Context, in v1.CircleListReq) (*v1.CircleListOutput, error) {
 	userId, err := currentUserId(ctx)
 	if err != nil {
 		return nil, err
 	}
-	roleFilter = strings.TrimSpace(roleFilter)
+	roleFilter := strings.TrimSpace(in.Role)
 	switch roleFilter {
 	case "", consts.TaskCircleRoleFilterManaged, consts.TaskRoleOwner, consts.TaskRoleAdministrator, consts.TaskRoleMember:
 	default:
 		roleFilter = ""
 	}
-	items := make([]v1.CircleListItem, 0)
+	limit, offset := utils.NormalizePage(in.Limit, in.Offset)
+	db := utils.TaskDB(ctx)
+	var model *gdb.Model
+	var ownerModel, joinedModel *gdb.Model
 	if roleFilter == "" || roleFilter == consts.TaskRoleOwner || roleFilter == consts.TaskCircleRoleFilterManaged {
-		ownedCircles, err := utils.TaskDB(ctx).Model(consts.TaskCircleTable).Ctx(ctx).
-			Fields("id AS circle_id,name").
+		ownerModel = db.Model(consts.TaskCircleTable).Ctx(ctx).
+			Fields("id AS circle_id,name,'"+consts.TaskRoleOwner+"' AS role").
 			Where("owner_user_id", userId).
 			Where("status", 1).
-			Where("deleted_at", 0).
-			OrderAsc("id").All()
-		if err != nil {
-			return nil, err
-		}
-		for _, circle := range ownedCircles {
-			items = append(items, v1.CircleListItem{
-				CircleId: circle["circle_id"].Uint64(),
-				Name:     circle["name"].String(),
-				Role:     consts.TaskRoleOwner,
-			})
-		}
+			Where("deleted_at", 0)
 	}
 	if roleFilter == "" || roleFilter == consts.TaskRoleAdministrator || roleFilter == consts.TaskRoleMember || roleFilter == consts.TaskCircleRoleFilterManaged {
-		model := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
+		joinedModel = db.Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
 			LeftJoin(consts.TaskCircleTable+" c", "c.id = m.circle_id").
 			Fields("c.id AS circle_id,c.name,m.role").
 			Where("m.user_id", userId).
@@ -93,31 +84,39 @@ func (s *sTask) ListCircles(ctx context.Context, roleFilter string) (*v1.CircleL
 			Where("c.deleted_at", 0)
 		switch roleFilter {
 		case consts.TaskRoleAdministrator, consts.TaskRoleMember:
-			model = model.Where("m.role", roleFilter)
+			joinedModel = joinedModel.Where("m.role", roleFilter)
 		case consts.TaskCircleRoleFilterManaged:
-			model = model.Where("m.role", consts.TaskRoleAdministrator)
+			joinedModel = joinedModel.Where("m.role", consts.TaskRoleAdministrator)
 		default:
-			model = model.WhereNot("m.role", consts.TaskRoleOwner)
-		}
-		joinedCircles, err := model.OrderAsc("c.id").All()
-		if err != nil {
-			return nil, err
-		}
-		for _, circle := range joinedCircles {
-			items = append(items, v1.CircleListItem{
-				CircleId: circle["circle_id"].Uint64(),
-				Name:     circle["name"].String(),
-				Role:     circle["role"].String(),
-			})
+			joinedModel = joinedModel.WhereNot("m.role", consts.TaskRoleOwner)
 		}
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].CircleId < items[j].CircleId })
+	switch {
+	case ownerModel != nil && joinedModel != nil:
+		model = db.Ctx(ctx).UnionAll(ownerModel, joinedModel)
+	case ownerModel != nil:
+		model = ownerModel
+	default:
+		model = joinedModel
+	}
+	records, err := model.OrderAsc("circle_id").Limit(offset, limit+1).All()
+	if err != nil {
+		return nil, err
+	}
+	records, hasMore, nextOffset := utils.PageSlice(records, limit, offset)
 	out := &v1.CircleListOutput{
-		List:    make([]v1.CircleListItem, 0, len(items)),
-		Managed: make([]v1.CircleListItem, 0),
-		Joined:  make([]v1.CircleListItem, 0),
+		List:       make([]v1.CircleListItem, 0, len(records)),
+		Managed:    make([]v1.CircleListItem, 0),
+		Joined:     make([]v1.CircleListItem, 0),
+		HasMore:    hasMore,
+		NextOffset: nextOffset,
 	}
-	for _, item := range items {
+	for _, record := range records {
+		item := v1.CircleListItem{
+			CircleId: record["circle_id"].Uint64(),
+			Name:     record["name"].String(),
+			Role:     record["role"].String(),
+		}
 		out.List = append(out.List, item)
 		if item.Role == consts.TaskRoleOwner || item.Role == consts.TaskRoleAdministrator {
 			out.Managed = append(out.Managed, item)

@@ -349,14 +349,12 @@ func (s *sTask) ListTasks(ctx context.Context, in v1.TaskListReq) (*v1.TaskListO
 	if in.EndDate != "" {
 		model = model.WhereLTE("o.due_date", in.EndDate)
 	}
-	limit := in.Limit
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
-	records, err := model.OrderAsc("o.due_date").OrderAsc("o.id").Limit(limit).All()
+	limit, offset := utils.NormalizePage(in.Limit, in.Offset)
+	records, err := model.OrderAsc("o.due_date").OrderAsc("o.id").Limit(offset, limit+1).All()
 	if err != nil {
 		return nil, err
 	}
+	records, hasMore, nextOffset := utils.PageSlice(records, limit, offset)
 	// 批量补齐标签展示信息，避免 LEFT JOIN tag 在无标签任务上被 ORM 过滤。
 	tagIds := make([]uint64, 0)
 	for _, record := range records {
@@ -439,11 +437,10 @@ func (s *sTask) ListTasks(ctx context.Context, in v1.TaskListReq) (*v1.TaskListO
 			RequirePhoto:   record["require_photo"].Int() == 1,
 			HasRepeat:      strings.TrimSpace(record["repeat_rule"].String()) != consts.TaskRepeatRuleNone,
 			HasReminder:    strings.TrimSpace(record["reminder_config"].String()) != "" || record["time_limit"].String() == consts.TaskTimeLimitCustomMode,
-			HasPhoto:       record["require_photo"].Int() == 1,
 			HasNotes:       strings.TrimSpace(record["notes"].String()) != "",
 		})
 	}
-	return &v1.TaskListOutput{List: items}, nil
+	return &v1.TaskListOutput{List: items, HasMore: hasMore, NextOffset: nextOffset}, nil
 }
 
 // CompleteTask 完成任务，在事务内写完成记录并增加星星。

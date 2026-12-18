@@ -193,16 +193,14 @@ func (s *sTask) ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.Rewar
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "not a member of this circle")
 	}
 	model := utils.TaskDB(ctx).Model(consts.TaskRewardDefinitionTable+" r").Ctx(ctx).
-		Fields("r.*").
+		Fields("r.id,r.name,r.description,r.icon,r.photo_asset_id,r.cost_stars,r.repeat_rule,r.cooldown_days").
 		Where("r.circle_id", in.CircleId).Where("r.status", 1).Where("r.deleted_at", 0)
-	limit := in.Limit
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
-	records, err := model.OrderDesc("r.id").Limit(limit).All()
+	limit, offset := utils.NormalizePage(in.Limit, in.Offset)
+	records, err := model.OrderDesc("r.id").Limit(offset, limit+1).All()
 	if err != nil {
 		return nil, err
 	}
+	records, hasMore, nextOffset := utils.PageSlice(records, limit, offset)
 	rewardIds := make([]uint64, 0, len(records))
 	for _, record := range records {
 		rewardIds = append(rewardIds, record["id"].Uint64())
@@ -278,7 +276,7 @@ func (s *sTask) ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.Rewar
 			NextAvailableAt: nextAvailableAt,
 		})
 	}
-	return &v1.RewardListOutput{List: items}, nil
+	return &v1.RewardListOutput{List: items, HasMore: hasMore, NextOffset: nextOffset}, nil
 }
 
 // rewardRedeemState 按与兑换接口完全相同的冷却规则计算列表回显状态。
@@ -431,14 +429,12 @@ func (s *sTask) ListExchanges(ctx context.Context, in v1.ExchangeListReq) (*v1.E
 	if in.EndDate != "" {
 		model = model.WhereLTE("e.exchanged_at", parseDateEndSec(in.EndDate))
 	}
-	limit := in.Limit
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
-	records, err := model.OrderDesc("e.id").Limit(limit).All()
+	limit, offset := utils.NormalizePage(in.Limit, in.Offset)
+	records, err := model.OrderDesc("e.id").Limit(offset, limit+1).All()
 	if err != nil {
 		return nil, err
 	}
+	records, hasMore, nextOffset := utils.PageSlice(records, limit, offset)
 	items := make([]v1.ExchangeListItem, 0, len(records))
 	for _, record := range records {
 		items = append(items, v1.ExchangeListItem{
@@ -451,7 +447,7 @@ func (s *sTask) ListExchanges(ctx context.Context, in v1.ExchangeListReq) (*v1.E
 			ExchangedAt: utils.ParseDBTimeSec(record["exchanged_at"]),
 		})
 	}
-	return &v1.ExchangeListOutput{List: items}, nil
+	return &v1.ExchangeListOutput{List: items, HasMore: hasMore, NextOffset: nextOffset}, nil
 }
 
 // HandleExchange 处理兑换兑现状态，撤销时回滚星星。

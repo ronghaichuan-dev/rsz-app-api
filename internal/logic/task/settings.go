@@ -19,15 +19,14 @@ func (s *sTask) ListNotifications(ctx context.Context, in v1.NotificationListReq
 	if err != nil {
 		return nil, err
 	}
-	limit := in.Limit
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
+	limit, offset := utils.NormalizePage(in.Limit, in.Offset)
 	records, err := utils.TaskDB(ctx).Model(consts.TaskNotificationTable).Ctx(ctx).
-		Where("user_id", userId).OrderDesc("id").Limit(limit).All()
+		Fields("id,title,content,notify_type,circle_id,reference_id,read_status,created_at").
+		Where("user_id", userId).OrderDesc("id").Limit(offset, limit+1).All()
 	if err != nil {
 		return nil, err
 	}
+	records, hasMore, nextOffset := utils.PageSlice(records, limit, offset)
 	items := make([]v1.NotificationItem, 0, len(records))
 	for _, record := range records {
 		items = append(items, v1.NotificationItem{
@@ -41,7 +40,7 @@ func (s *sTask) ListNotifications(ctx context.Context, in v1.NotificationListReq
 			CreatedAt:   utils.ParseDBTimeSec(record["created_at"]),
 		})
 	}
-	return &v1.NotificationListOutput{List: items}, nil
+	return &v1.NotificationListOutput{List: items, HasMore: hasMore, NextOffset: nextOffset}, nil
 }
 
 // ReadNotification 标记通知已读，仅允许通知接收人操作。

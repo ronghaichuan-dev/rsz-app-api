@@ -99,14 +99,9 @@ func (s *sTask) ListCompletedTasks(ctx context.Context, in v1.CompletedTaskListR
 	}, nil
 }
 
-// normalizeCompletedTaskPage 规范分页参数：limit 取 1-200，默认 50；offset 不得为负。
+// normalizeCompletedTaskPage 保持已完成任务明细的分页参数规范与其他列表一致。
 func normalizeCompletedTaskPage(offset, limit int) (int, int) {
-	if offset < 0 {
-		offset = 0
-	}
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
+	limit, offset = utils.NormalizePage(limit, offset)
 	return offset, limit
 }
 

@@ -37,14 +37,18 @@ func (s *sTask) ListMembers(ctx context.Context, req *v1.MemberListReq) (*v1.Mem
 	if len(req.Role) > 0 {
 		model = model.WhereIn("m.role", req.Role)
 	}
-	records, err := model.OrderAsc("m.id").All()
+	limit, offset := utils.NormalizePage(req.Limit, req.Offset)
+	records, err := model.OrderAsc("m.id").Limit(offset, limit+1).All()
 	if err != nil {
 		return nil, err
 	}
+	records, hasMore, nextOffset := utils.PageSlice(records, limit, offset)
 	out := &v1.MemberListOutput{
-		List:    make([]v1.MemberListItem, 0, len(records)),
-		Managed: make([]v1.MemberListItem, 0),
-		Members: make([]v1.MemberListItem, 0),
+		List:       make([]v1.MemberListItem, 0, len(records)),
+		Managed:    make([]v1.MemberListItem, 0),
+		Members:    make([]v1.MemberListItem, 0),
+		HasMore:    hasMore,
+		NextOffset: nextOffset,
 	}
 	for _, record := range records {
 		item := v1.MemberListItem{

@@ -15,7 +15,7 @@ type TaskCreateReq struct {
 	PenaltyEnabled bool     `json:"penaltyEnabled" dc:"惩罚开关，false时超时不扣惩罚星"`
 	MemberIds      []uint64 `json:"memberIds" dc:"指派成员编号列表"`
 	RepeatRule     string   `json:"repeatRule" v:"in:none,day,week,month,year,custom" dc:"重复规则：none=不重复、day=每天、week=每周、month=每月、year=每年、custom=自定义"`
-	RepeatConfig   string   `json:"repeatConfig" dc:"重复配置，JSON格式"`
+	RepeatConfig   string   `json:"repeatConfig" dc:"重复配置为 JSON 字符串，前端传 JSON.stringify 后的字符串；仅 repeatRule=custom/week 使用。字段：interval_days=custom 规则的间隔天数（大于0时从 startDate 起每隔 N 天生成，省略或不大于0时只生成 startDate）；weekdays=week 规则的星期列表，1=周一、2=周二、3=周三、4=周四、5=周五、6=周六、7=周日（省略或空数组默认每周一）。custom 示例：{\"interval_days\":3}；week 示例：{\"weekdays\":[1,3,5]}。week 规则忽略 interval_days，custom 规则忽略 weekdays。其他 repeatRule 忽略 repeatConfig。"`
 	RepeatEndCount int      `json:"repeatEndCount" v:"min:0|max:365" dc:"重复按次数结束，0表示仅按结束日期"`
 	TimeLimit      string   `json:"timeLimit" v:"in:all_day,custom" dc:"时间限制：all_day=全天任意时间可完成、custom=自定义截止时间(需传deadlineAt)"`
 	TimeLimitTime  string   `json:"timeLimitTime" v:"length:0,5" dc:"截止时间点HH:mm，仅展示用"`
@@ -79,12 +79,15 @@ type TaskListReq struct {
 	Status    string `json:"status" v:"in:pending,completed,cancelled" dc:"状态筛选：pending=待完成、completed=已完成、cancelled=已取消"`
 	StartDate string `json:"startDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"起始日期"`
 	EndDate   string `json:"endDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期"`
-	Limit     int    `json:"limit" v:"min:0|max:200" dc:"每页条数，默认50"`
+	Limit     int    `json:"limit" v:"min:0|max:200" dc:"每页条数，默认50，最大200"`
+	Offset    int    `json:"offset" v:"min:0" dc:"分页偏移量，默认0；翻页时传上一页响应的nextOffset"`
 }
 
 // TaskListOutput 是任务列表业务输出。
 type TaskListOutput struct {
-	List []TaskListItem `json:"list" dc:"任务列表"`
+	List       []TaskListItem `json:"list" dc:"当前页任务列表"`
+	HasMore    bool           `json:"hasMore" dc:"是否还有下一页"`
+	NextOffset int            `json:"nextOffset" dc:"下一页偏移量；hasMore=false时为0"`
 }
 
 // TaskListItem 是任务列表项。
@@ -111,7 +114,6 @@ type TaskListItem struct {
 	RequirePhoto   bool   `json:"requirePhoto" dc:"是否需要照片"`
 	HasRepeat      bool   `json:"hasRepeat" dc:"是否有重复规则"`
 	HasReminder    bool   `json:"hasReminder" dc:"是否设置了提醒或时间限制"`
-	HasPhoto       bool   `json:"hasPhoto" dc:"是否需要照片凭证"`
 	HasNotes       bool   `json:"hasNotes" dc:"是否有备注"`
 }
 

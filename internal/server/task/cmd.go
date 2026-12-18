@@ -29,7 +29,21 @@ const swaggerUITemplate = `<!DOCTYPE html>
 	</head>
 	<body>
 		<div style="background:#e8f4fd;border-bottom:1px solid #b6d8f2;padding:12px 24px;font-family:sans-serif;font-size:14px;color:#1a4d80">
-			<strong>联调提示：</strong>各请求字段的合法取值已在下方参数表中以 enum 标注，每个取值的具体含义见对应字段说明。
+			<strong>统一响应：</strong>接口响应使用 <code>{"code":数值,"message":"说明","data":数据}</code> 格式；错误文案会根据请求头 <code>Language</code> 翻译。
+			<table style="border-collapse:collapse;margin-top:10px;width:100%;max-width:1100px;background:#fff;color:#24445f">
+				<thead><tr><th style="border:1px solid #c7dceb;padding:6px;text-align:left">code</th><th style="border:1px solid #c7dceb;padding:6px;text-align:left">含义</th><th style="border:1px solid #c7dceb;padding:6px;text-align:left">常见情形</th></tr></thead>
+				<tbody>
+					<tr><td style="border:1px solid #c7dceb;padding:6px">0</td><td style="border:1px solid #c7dceb;padding:6px">成功</td><td style="border:1px solid #c7dceb;padding:6px">请求已成功处理</td></tr>
+					<tr><td style="border:1px solid #c7dceb;padding:6px">50</td><td style="border:1px solid #c7dceb;padding:6px">服务内部错误</td><td style="border:1px solid #c7dceb;padding:6px">未显式设置错误码的异常兜底</td></tr>
+					<tr><td style="border:1px solid #c7dceb;padding:6px">51</td><td style="border:1px solid #c7dceb;padding:6px">参数校验失败</td><td style="border:1px solid #c7dceb;padding:6px">必填、枚举、长度、范围或日期格式不符合接口约束</td></tr>
+					<tr><td style="border:1px solid #c7dceb;padding:6px">52</td><td style="border:1px solid #c7dceb;padding:6px">数据库操作失败</td><td style="border:1px solid #c7dceb;padding:6px">数据库读写或事务操作失败</td></tr>
+					<tr><td style="border:1px solid #c7dceb;padding:6px">53</td><td style="border:1px solid #c7dceb;padding:6px">参数无效或业务规则不满足</td><td style="border:1px solid #c7dceb;padding:6px">邀请码无效、配额已满、余额不足、任务状态不允许当前操作等</td></tr>
+					<tr><td style="border:1px solid #c7dceb;padding:6px">61</td><td style="border:1px solid #c7dceb;padding:6px">未授权或无操作权限</td><td style="border:1px solid #c7dceb;padding:6px">令牌缺失、无效或过期；不是圈子成员或角色权限不足</td></tr>
+					<tr><td style="border:1px solid #c7dceb;padding:6px">64</td><td style="border:1px solid #c7dceb;padding:6px">未知错误</td><td style="border:1px solid #c7dceb;padding:6px">未识别的 HTTP 错误状态兜底</td></tr>
+					<tr><td style="border:1px solid #c7dceb;padding:6px">65</td><td style="border:1px solid #c7dceb;padding:6px">资源不存在</td><td style="border:1px solid #c7dceb;padding:6px">任务、成员、奖励、圈子等资源未找到</td></tr>
+				</tbody>
+			</table>
+			<div style="margin-top:8px">各请求字段的合法取值见下方参数表；错误响应的 <code>data</code> 通常为 <code>null</code>。</div>
 		</div>
 		<redoc spec-url="{SwaggerUIDocUrl}" show-object-schema-examples="true"></redoc>
 		<script type="module" src="/swagger-assets/redoc.standalone.js"></script>

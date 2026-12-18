@@ -57,14 +57,7 @@ func (s *sTask) ListStarLedger(ctx context.Context, in v1.StarLedgerListReq) (*v
 			model = model.WhereLTE("created_at", end)
 		}
 	}
-	limit := in.Limit
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
-	offset := in.Offset
-	if offset < 0 {
-		offset = 0
-	}
+	limit, offset := utils.NormalizePage(in.Limit, in.Offset)
 	if cursor := strings.TrimSpace(in.Cursor); cursor != "" {
 		createdAt, lastId, err := decodeLedgerCursor(cursor)
 		if err != nil {
@@ -195,14 +188,7 @@ func (s *sTask) GetStarRanking(ctx context.Context, in v1.StarRankingReq) (*v1.S
 	if err != nil {
 		return nil, err
 	}
-	limit := in.Limit
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
-	offset := in.Offset
-	if offset < 0 {
-		offset = 0
-	}
+	limit, offset := utils.NormalizePage(in.Limit, in.Offset)
 	records, err := model.Clone().
 		Fields("m.id AS member_id,m.display_name,m.avatar_url,COALESCE(b.balance,0) AS balance").
 		Order("balance DESC,member_id ASC").

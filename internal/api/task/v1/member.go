@@ -20,9 +20,11 @@ type MemberDetailOutput struct {
 
 // MemberListOutput 是圈子成员列表业务输出。
 type MemberListOutput struct {
-	List    []MemberListItem `json:"list" dc:"成员列表（全部，兼容旧前端）"`
-	Managed []MemberListItem `json:"managed" dc:"管理角色成员（所有者及管理员，兼容历史所有者成员记录）"`
-	Members []MemberListItem `json:"members" dc:"普通成员"`
+	List       []MemberListItem `json:"list" dc:"当前页成员列表（全部，兼容旧前端）"`
+	Managed    []MemberListItem `json:"managed" dc:"当前页管理角色成员（所有者及管理员，兼容历史所有者成员记录）"`
+	Members    []MemberListItem `json:"members" dc:"当前页普通成员"`
+	HasMore    bool             `json:"hasMore" dc:"是否还有下一页"`
+	NextOffset int              `json:"nextOffset" dc:"下一页偏移量；hasMore=false时为0"`
 }
 
 // MemberListItem 是成员列表项。

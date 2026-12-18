@@ -6,6 +6,8 @@ import "github.com/gogf/gf/v2/frame/g"
 type CircleListReq struct {
 	g.Meta `path:"/circles" method:"get" tags:"任务积分圈子" summary:"查询圈子列表"`
 	Role   string `json:"role" v:"in:,owner,administrator,member,managed" dc:"角色筛选：owner=所有者、administrator=管理员、member=普通成员、managed=我管理的(owner+administrator)；不传返回全部"`
+	Limit  int    `json:"limit" v:"min:0|max:200" dc:"每页条数，默认50，最大200"`
+	Offset int    `json:"offset" v:"min:0" dc:"分页偏移量，默认0；翻页时传上一页响应的nextOffset"`
 }
 
 // MemberListReq 是成员列表请求。
@@ -13,6 +15,8 @@ type MemberListReq struct {
 	g.Meta   `path:"/circles/{circleId}/members" method:"get" tags:"任务积分成员" summary:"查询成员列表"`
 	CircleId uint64   `json:"circleId" v:"required|min:1" dc:"圈子编号"`
 	Role     []string `json:"role"  dc:"角色筛选：administrator=管理员、member=普通成员；不传返回全部"`
+	Limit    int      `json:"limit" v:"min:0|max:200" dc:"每页条数，默认50，最大200"`
+	Offset   int      `json:"offset" v:"min:0" dc:"分页偏移量，默认0；翻页时传上一页响应的nextOffset"`
 }
 
 // InvitationPreviewReq 是邀请码预览请求。

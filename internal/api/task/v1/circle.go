@@ -15,9 +15,11 @@ type CircleCreateOutput struct {
 
 // CircleListOutput 是圈子列表业务输出。
 type CircleListOutput struct {
-	List    []CircleListItem `json:"list" dc:"圈子列表（全部，兼容旧前端）"`
-	Managed []CircleListItem `json:"managed" dc:"我管理的圈子（owner/administrator）"`
-	Joined  []CircleListItem `json:"joined" dc:"我加入的普通成员圈子（member）"`
+	List       []CircleListItem `json:"list" dc:"当前页圈子列表（兼容旧前端）"`
+	Managed    []CircleListItem `json:"managed" dc:"当前页我管理的圈子（owner/administrator）"`
+	Joined     []CircleListItem `json:"joined" dc:"当前页我加入的普通成员圈子（member）"`
+	HasMore    bool             `json:"hasMore" dc:"是否还有下一页"`
+	NextOffset int              `json:"nextOffset" dc:"下一页偏移量；hasMore=false时为0"`
 }
 
 // CircleListItem 是圈子列表项。

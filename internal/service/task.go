@@ -29,8 +29,8 @@ type (
 		CompareAnalytics(ctx context.Context, in v1.AnalyticsCompareReq) (*v1.AnalyticsCompareOutput, error)
 		// CreateCircle 创建圈子并把当前用户设为所有者。
 		CreateCircle(ctx context.Context, in v1.CircleCreateReq) (*v1.CircleCreateOutput, error)
-		// ListCircles 查询当前用户加入的圈子及角色。
-		ListCircles(ctx context.Context, roleFilter string) (*v1.CircleListOutput, error)
+		// ListCircles 查询当前用户拥有或加入的圈子及角色，并按圈子编号分页。
+		ListCircles(ctx context.Context, in v1.CircleListReq) (*v1.CircleListOutput, error)
 		// SelectCircle 选择当前圈子，校验用户必须是该圈子成员。
 		SelectCircle(ctx context.Context, in v1.CircleSelectReq) (*v1.CircleSelectOutput, error)
 		// GetCircleSelection 查询用户当前选中的圈子。
