@@ -14,7 +14,7 @@ import (
 	"rslytics-app-api/internal/utils"
 )
 
-// ListMembers 查询圈子成员列表。
+// ListMembers 查询圈子成员列表，历史所有者成员记录的展示资料实时读取账号表。
 func (s *sTask) ListMembers(ctx context.Context, req *v1.MemberListReq) (*v1.MemberListOutput, error) {
 	userId, err := currentUserId(ctx)
 	if err != nil {
@@ -28,8 +28,9 @@ func (s *sTask) ListMembers(ctx context.Context, req *v1.MemberListReq) (*v1.Mem
 	}
 	// 一次 JOIN 取出余额，避免按成员逐个查询（member_id 在余额表上有唯一索引，不会产生重复行）。
 	model := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
+		LeftJoin(consts.TaskAccountTable+" a", "a.id = m.user_id").
 		LeftJoin(consts.TaskStarBalanceTable+" b", "b.member_id = m.id").
-		Fields("m.id AS member_id,m.display_name,m.gender,m.role,m.avatar_url,m.avatar_style,m.bind_status,COALESCE(b.balance,0) AS star_balance").
+		Fields("m.id AS member_id,"+memberCurrentProfileFields()+",m.gender,m.role,m.bind_status,COALESCE(b.balance,0) AS star_balance").
 		Where("m.circle_id", req.CircleId).
 		Where("m.status", 1).
 		Where("m.deleted_at", 0)
@@ -66,7 +67,7 @@ func (s *sTask) ListMembers(ctx context.Context, req *v1.MemberListReq) (*v1.Mem
 	return out, nil
 }
 
-// GetMemberDetail 查询圈子内成员详情，仅圈子有效成员可查看。
+// GetMemberDetail 查询圈子内成员详情，仅圈子有效成员可查看，历史所有者资料实时读取账号表。
 // 目标成员必须属于该圈子且仍有效，否则返回 404。
 func (s *sTask) GetMemberDetail(ctx context.Context, in v1.MemberDetailReq) (*v1.MemberDetailOutput, error) {
 	userId, err := currentUserId(ctx)
@@ -80,8 +81,9 @@ func (s *sTask) GetMemberDetail(ctx context.Context, in v1.MemberDetailReq) (*v1
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "not a member of this circle")
 	}
 	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
+		LeftJoin(consts.TaskAccountTable+" a", "a.id = m.user_id").
 		LeftJoin(consts.TaskStarBalanceTable+" b", "b.member_id = m.id").
-		Fields("m.display_name,m.avatar_style,m.gender,COALESCE(b.balance,0) AS star_balance").
+		Fields(memberCurrentProfileFields()+",m.gender,COALESCE(b.balance,0) AS star_balance").
 		Where("m.id", in.MemberId).
 		Where("m.circle_id", in.CircleId).
 		Where("m.status", 1).
@@ -94,10 +96,19 @@ func (s *sTask) GetMemberDetail(ctx context.Context, in v1.MemberDetailReq) (*v1
 	}
 	return &v1.MemberDetailOutput{
 		DisplayName: record["display_name"].String(),
+		AvatarUrl:   record["avatar_url"].String(),
 		AvatarStyle: record["avatar_style"].String(),
 		StarBalance: record["star_balance"].Int(),
 		Gender:      record["gender"].String(),
 	}, nil
+}
+
+// memberCurrentProfileFields 为所有者返回账号当前资料，其他角色继续返回圈内资料。
+func memberCurrentProfileFields() string {
+	ownerRole := "'" + consts.TaskRoleOwner + "'"
+	return "CASE WHEN m.role = " + ownerRole + " AND a.id IS NOT NULL THEN a.display_name ELSE m.display_name END AS display_name," +
+		"CASE WHEN m.role = " + ownerRole + " AND a.id IS NOT NULL THEN a.avatar_url ELSE m.avatar_url END AS avatar_url," +
+		"CASE WHEN m.role = " + ownerRole + " AND a.id IS NOT NULL THEN a.avatar_style ELSE m.avatar_style END AS avatar_style"
 }
 
 // CreateMember 添加圈子成员，仅管理员或所有者可操作。
@@ -327,21 +338,14 @@ func (s *sTask) activeCircleMember(ctx context.Context, circleId, memberId uint6
 	return record, nil
 }
 
-// isCircleMember 判断用户是否为圈子有效成员。
+// isCircleMember 判断用户是否为圈子所有者或有效成员。
 func (s *sTask) isCircleMember(ctx context.Context, circleId, userId uint64) (bool, error) {
-	count, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable).Ctx(ctx).
-		Where("circle_id", circleId).
-		Where("user_id", userId).
-		Where("status", 1).Count()
-	return err == nil && count > 0, err
+	role, err := s.circleMemberRole(ctx, circleId, userId)
+	return role != "", err
 }
 
 // isCircleManager 判断用户是否为圈子所有者或管理员。
 func (s *sTask) isCircleManager(ctx context.Context, circleId, userId uint64) (bool, error) {
-	count, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable).Ctx(ctx).
-		Where("circle_id", circleId).
-		Where("user_id", userId).
-		WhereIn("role", []string{consts.TaskRoleOwner, consts.TaskRoleAdministrator}).
-		Where("status", 1).Count()
-	return err == nil && count > 0, err
+	role, err := s.circleMemberRole(ctx, circleId, userId)
+	return role == consts.TaskRoleOwner || role == consts.TaskRoleAdministrator, err
 }

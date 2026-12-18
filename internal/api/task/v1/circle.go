@@ -49,5 +49,5 @@ type CircleSelectionOutput struct {
 	CircleId uint64 `json:"circleId" dc:"圈子编号，0表示未选择或已失效"`
 	Name     string `json:"name" dc:"圈子名称"`
 	Role     string `json:"role" dc:"当前用户在该圈子的角色"`
-	MemberId uint64 `json:"memberId" dc:"当前用户在该圈子的成员编号"`
+	MemberId uint64 `json:"memberId" dc:"当前用户在该圈子的成员编号；所有者无成员记录时为0"`
 }

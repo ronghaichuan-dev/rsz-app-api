@@ -11,18 +11,32 @@ import (
 	"rslytics-app-api/internal/utils"
 )
 
-// notifyCircleManagers 给圈子管理员（owner + administrator）写入通知。
+// notifyCircleManagers 给圈子所有者和管理员写入通知。
 func (s *sTask) notifyCircleManagers(ctx context.Context, tx gdb.TX, circleId uint64, title, content, notifyType, referenceId string) error {
+	circle, err := tx.Model(consts.TaskCircleTable).Ctx(ctx).
+		Fields("owner_user_id").
+		Where("id", circleId).
+		Where("status", 1).
+		Where("deleted_at", 0).One()
+	if err != nil {
+		return err
+	}
 	managers, err := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
 		Fields("user_id").
 		Where("circle_id", circleId).
-		WhereIn("role", []string{consts.TaskRoleOwner, consts.TaskRoleAdministrator}).
+		Where("role", consts.TaskRoleAdministrator).
 		Where("status", 1).All()
 	if err != nil {
 		return err
 	}
+	managerUserIds := make(map[uint64]struct{}, len(managers)+1)
+	if ownerUserId := circle["owner_user_id"].Uint64(); ownerUserId > 0 {
+		managerUserIds[ownerUserId] = struct{}{}
+	}
 	for _, manager := range managers {
-		userId := manager["user_id"].Uint64()
+		managerUserIds[manager["user_id"].Uint64()] = struct{}{}
+	}
+	for userId := range managerUserIds {
 		if userId == 0 {
 			continue
 		}

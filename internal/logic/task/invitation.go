@@ -34,7 +34,7 @@ func (s *sTask) resolveInvitationJoin(ctx context.Context, tx gdb.TX, inviteCode
 	}
 	invite, err := tx.Model(consts.TaskInvitationTable+" i").Ctx(ctx).
 		LeftJoin(consts.TaskCircleTable+" c", "c.id = i.circle_id").
-		Fields("i.*,c.status AS circle_status").
+		Fields("i.*,c.status AS circle_status,c.owner_user_id").
 		Where("i.invite_code", code).
 		Where("i.status", 1).
 		WhereGT("i.expires_at", utils.NowUnix()).One()
@@ -46,6 +46,12 @@ func (s *sTask) resolveInvitationJoin(ctx context.Context, tx gdb.TX, inviteCode
 	}
 	circleId := invite["circle_id"].Uint64()
 	role := invite["invite_role"].String()
+	if invite["owner_user_id"].Uint64() == userId {
+		if err = saveCircleSelectionTx(ctx, tx, userId, circleId); err != nil {
+			return nil, err
+		}
+		return &invitationJoinResult{CircleId: circleId, Role: consts.TaskRoleOwner}, nil
+	}
 
 	// 已是该圈子成员：幂等返回。
 	existing, err := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).

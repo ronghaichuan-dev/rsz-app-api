@@ -78,6 +78,8 @@ const (
 	TaskRoleAdministrator = "administrator"
 	// TaskRoleMember 表示圈子成员。
 	TaskRoleMember = "member"
+	// TaskCircleRoleFilterManaged 表示筛选所有者和管理员管理的圈子。
+	TaskCircleRoleFilterManaged = "managed"
 
 	// TaskGenderMale 表示男性虚拟形象。
 	TaskGenderMale = "male"

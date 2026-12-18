@@ -13,7 +13,7 @@ import (
 	"rslytics-app-api/internal/utils"
 )
 
-// requireCircleMemberTag 校验当前用户是指定圈子的有效成员，返回用户编号。
+// requireCircleMemberTag 校验当前用户是指定圈子的所有者或有效成员，返回用户编号。
 func (s *sTask) requireCircleMemberTag(ctx context.Context, circleId uint64) (uint64, error) {
 	userId, err := currentUserId(ctx)
 	if err != nil {

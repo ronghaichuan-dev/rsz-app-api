@@ -12,6 +12,7 @@ type MemberDetailReq struct {
 // MemberDetailOutput 是成员详情业务输出。
 type MemberDetailOutput struct {
 	DisplayName string `json:"displayName" dc:"成员名称"`
+	AvatarUrl   string `json:"avatarUrl" dc:"头像地址"`
 	AvatarStyle string `json:"avatarStyle" dc:"虚拟形象样式"`
 	StarBalance int    `json:"starBalance" dc:"星星余额，无余额记录时为0"`
 	Gender      string `json:"gender" dc:"性别：male=男、female=女"`
@@ -20,7 +21,7 @@ type MemberDetailOutput struct {
 // MemberListOutput 是圈子成员列表业务输出。
 type MemberListOutput struct {
 	List    []MemberListItem `json:"list" dc:"成员列表（全部，兼容旧前端）"`
-	Managed []MemberListItem `json:"managed" dc:"管理角色成员（owner+administrator）"`
+	Managed []MemberListItem `json:"managed" dc:"管理角色成员（所有者及管理员，兼容历史所有者成员记录）"`
 	Members []MemberListItem `json:"members" dc:"普通成员"`
 }
 

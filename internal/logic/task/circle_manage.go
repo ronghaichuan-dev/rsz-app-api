@@ -126,15 +126,23 @@ func (s *sTask) LeaveCircle(ctx context.Context, in v1.CircleLeaveReq) (*v1.Circ
 	return &v1.CircleLeaveOutput{CircleId: in.CircleId}, nil
 }
 
-// circleMemberRole 返回当前用户在圈子中的有效角色，不存在返回空串。
+// circleMemberRole 返回当前用户在圈子中的有效角色，所有者身份从圈子记录读取。
 func (s *sTask) circleMemberRole(ctx context.Context, circleId, userId uint64) (string, error) {
-	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable).Ctx(ctx).
-		Where("circle_id", circleId).Where("user_id", userId).Where("status", 1).One()
+	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleTable+" c").Ctx(ctx).
+		LeftJoin(consts.TaskCircleMemberTable+" m", "m.circle_id = c.id").
+		Fields("c.owner_user_id,m.role").
+		Where("c.id", circleId).
+		Where("c.status", 1).
+		Where("c.deleted_at", 0).
+		Where("(c.owner_user_id = ? OR (m.user_id = ? AND m.status = 1 AND m.deleted_at = 0))", userId, userId).One()
 	if err != nil {
 		return "", err
 	}
 	if record.IsEmpty() {
 		return "", nil
+	}
+	if record["owner_user_id"].Uint64() == userId {
+		return consts.TaskRoleOwner, nil
 	}
 	return record["role"].String(), nil
 }
