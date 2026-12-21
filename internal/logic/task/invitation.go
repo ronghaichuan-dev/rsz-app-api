@@ -23,7 +23,7 @@ type invitationJoinResult struct {
 // 共用同一套最严校验：
 //  1. 邀请码非空、status=1、未过期；
 //  2. 关联圈子存在且 status=1；
-//  3. 已是该圈子成员则幂等返回，不重复建成员、不覆盖邀请码首次使用记录；
+//  3. 已是该圈子成员时默认幂等返回；邀请码明确绑定到另一成员档案时切换绑定；
 //  4. 绑定指定成员时，成员必须属于该圈子、status=1，且未被其他账号绑定；
 //  5. CAS 标记邀请码已用，防止并发重复使用；
 //  6. 设为当前圈子。
@@ -53,13 +53,44 @@ func (s *sTask) resolveInvitationJoin(ctx context.Context, tx gdb.TX, inviteCode
 		return &invitationJoinResult{CircleId: circleId, Role: consts.TaskRoleOwner}, nil
 	}
 
-	// 已是该圈子成员：幂等返回。
+	// 已是该圈子成员时，只有明确指向另一成员档案的邀请码才切换绑定。
 	existing, err := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
-		Where("circle_id", circleId).Where("user_id", userId).Where("status", 1).One()
+		Where("circle_id", circleId).Where("user_id", userId).Where("status", 1).LockUpdate().One()
 	if err != nil {
 		return nil, err
 	}
 	if !existing.IsEmpty() {
+		bindMemberId := invite["bind_member_id"].Uint64()
+		if bindMemberId > 0 && bindMemberId != existing["id"].Uint64() && existing["role"].String() != consts.TaskRoleOwner {
+			bindRecord, queryErr := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
+				Where("id", bindMemberId).Where("circle_id", circleId).Where("status", 1).LockUpdate().One()
+			if queryErr != nil {
+				return nil, queryErr
+			}
+			if bindRecord.IsEmpty() {
+				return nil, gerror.NewCode(gcode.CodeInvalidParameter, "member not found in circle")
+			}
+			if boundUserId := bindRecord["user_id"].Uint64(); boundUserId != 0 && boundUserId != userId {
+				return nil, gerror.NewCode(gcode.CodeInvalidParameter, "member is already bound")
+			}
+			if _, err = tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
+				Where("id", existing["id"]).Where("user_id", userId).
+				Data(map[string]any{"user_id": 0, "bind_status": 2}).Update(); err != nil {
+				return nil, err
+			}
+			if _, err = tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
+				Where("id", bindMemberId).
+				Data(map[string]any{"user_id": userId, "bind_status": 1}).Update(); err != nil {
+				return nil, err
+			}
+			if err = consumeInvitationTx(ctx, tx, invite, userId); err != nil {
+				return nil, err
+			}
+			if err = saveCircleSelectionTx(ctx, tx, userId, circleId); err != nil {
+				return nil, err
+			}
+			return &invitationJoinResult{CircleId: circleId, MemberId: bindMemberId, Role: bindRecord["role"].String()}, nil
+		}
 		if err = saveCircleSelectionTx(ctx, tx, userId, circleId); err != nil {
 			return nil, err
 		}
@@ -100,22 +131,29 @@ func (s *sTask) resolveInvitationJoin(ctx context.Context, tx gdb.TX, inviteCode
 		}
 	}
 
-	// CAS 标记邀请码已用：只有第一个使用者成功，防止并发重复使用。
-	result, err := tx.Model(consts.TaskInvitationTable).Ctx(ctx).
-		Where("id", invite["id"]).Where("status", 1).
-		Data(map[string]any{"status": 0, "used_by": userId, "used_at": utils.NowUnix()}).Update()
-	if err != nil {
+	if err = consumeInvitationTx(ctx, tx, invite, userId); err != nil {
 		return nil, err
-	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return nil, err
-	}
-	if rows == 0 {
-		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "invite code is invalid or expired")
 	}
 	if err = saveCircleSelectionTx(ctx, tx, userId, circleId); err != nil {
 		return nil, err
 	}
 	return &invitationJoinResult{CircleId: circleId, MemberId: memberId, Role: role}, nil
+}
+
+// consumeInvitationTx 以状态条件原子消费邀请码，防止并发重复绑定。
+func consumeInvitationTx(ctx context.Context, tx gdb.TX, invite gdb.Record, userId uint64) error {
+	result, err := tx.Model(consts.TaskInvitationTable).Ctx(ctx).
+		Where("id", invite["id"]).Where("status", 1).
+		Data(map[string]any{"status": 0, "used_by": userId, "used_at": utils.NowUnix()}).Update()
+	if err != nil {
+		return err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return gerror.NewCode(gcode.CodeInvalidParameter, "invite code is invalid or expired")
+	}
+	return nil
 }

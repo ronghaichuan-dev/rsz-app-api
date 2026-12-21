@@ -28,10 +28,8 @@ func (s *sTask) Login(ctx context.Context, in v1.UserLoginReq) (*v1.LoginOutput,
 		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "unsupported login type")
 	}
 
-	// 设备优先：同一设备已有账号时，无论本次使用哪种登录方式都直接复用该账号。
-	// 这样首次邀请码登录的用户后续用 guest/google/apple/invite 都能回到同一账号，
-	// 且不受邀请码已失效、identityToken 已过期等因素影响。
-	out, err := s.loginByDevice(ctx, deviceId)
+	// 设备优先复用已有账号；再次使用邀请码登录时，还要在同一事务中处理本次邀请码。
+	out, err := s.loginByDevice(ctx, deviceId, loginType, in.InviteCode)
 	if err != nil {
 		return nil, err
 	}
@@ -50,9 +48,8 @@ func (s *sTask) Login(ctx context.Context, in v1.UserLoginReq) (*v1.LoginOutput,
 	}
 }
 
-// loginByDevice 在设备已绑定账号时直接复用登录；设备无账号时返回 (nil, nil)，
-// 由调用方按登录方式走首次创建流程。
-func (s *sTask) loginByDevice(ctx context.Context, deviceId string) (*v1.LoginOutput, error) {
+// loginByDevice 在设备已绑定账号时复用登录，并在邀请码登录时同步处理邀请码；设备无账号时返回 (nil, nil)。
+func (s *sTask) loginByDevice(ctx context.Context, deviceId, loginType, inviteCode string) (*v1.LoginOutput, error) {
 	var out *v1.LoginOutput
 	err := utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		account, err := s.findAccountByDevice(ctx, tx, deviceId)
@@ -61,6 +58,11 @@ func (s *sTask) loginByDevice(ctx context.Context, deviceId string) (*v1.LoginOu
 		}
 		if account == nil {
 			return nil
+		}
+		if loginType == consts.TaskAccountInvite {
+			if _, err = s.resolveInvitationJoin(ctx, tx, inviteCode, account["id"].Uint64(), account["display_name"].String()); err != nil {
+				return err
+			}
 		}
 		out, err = s.issueSession(ctx, tx, account)
 		return err
