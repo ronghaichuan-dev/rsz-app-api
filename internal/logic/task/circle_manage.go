@@ -128,7 +128,8 @@ func (s *sTask) LeaveCircle(ctx context.Context, in v1.CircleLeaveReq) (*v1.Circ
 
 // circleMemberRole 返回当前用户在圈子中的有效角色，所有者身份从圈子记录读取。
 func (s *sTask) circleMemberRole(ctx context.Context, circleId, userId uint64) (string, error) {
-	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleTable+" c").Ctx(ctx).
+	// 关闭左连接表的自动软删除过滤，避免无成员记录的所有者被 m.deleted_at=0 过滤掉。
+	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleTable+" c").Unscoped().Ctx(ctx).
 		LeftJoin(consts.TaskCircleMemberTable+" m", "m.circle_id = c.id").
 		Fields("c.owner_user_id,m.role").
 		Where("c.id", circleId).

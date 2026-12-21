@@ -153,7 +153,8 @@ func (s *sTask) GetCircleSelection(ctx context.Context, _ v1.CircleSelectionReq)
 	if err != nil {
 		return nil, err
 	}
-	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleSelectionTable+" s").Ctx(ctx).
+	// 关闭左连接表的自动软删除过滤，避免无成员记录的所有者被 m.deleted_at=0 过滤掉。
+	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleSelectionTable+" s").Unscoped().Ctx(ctx).
 		LeftJoin(consts.TaskCircleTable+" c", "c.id = s.circle_id").
 		LeftJoin(consts.TaskCircleMemberTable+" m", "m.circle_id = s.circle_id AND m.user_id = s.user_id").
 		Fields("s.circle_id,c.name,m.role,m.id AS member_id,c.owner_user_id").
@@ -224,7 +225,8 @@ func saveCircleSelectionTx(ctx context.Context, tx gdb.TX, userId, circleId uint
 // ensureCurrentCircleTx 登录时确保当前圈子可用：已选择且仍有效则保持不变，
 // 未选择或所选圈子已解散/用户不再有权访问时，自动取用户拥有或加入的有效圈子（取编号最小的）。
 func (s *sTask) ensureCurrentCircleTx(ctx context.Context, tx gdb.TX, userId uint64) error {
-	selected, err := tx.Model(consts.TaskCircleSelectionTable+" s").Ctx(ctx).
+	// 关闭左连接表的自动软删除过滤，避免无成员记录的所有者被 m.deleted_at=0 过滤掉。
+	selected, err := tx.Model(consts.TaskCircleSelectionTable+" s").Unscoped().Ctx(ctx).
 		LeftJoin(consts.TaskCircleTable+" c", "c.id = s.circle_id").
 		LeftJoin(consts.TaskCircleMemberTable+" m", "m.circle_id = s.circle_id AND m.user_id = s.user_id").
 		Fields("s.circle_id").
