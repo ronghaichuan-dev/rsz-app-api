@@ -27,8 +27,8 @@ func (s *sTask) ListMembers(ctx context.Context, req *v1.MemberListReq) (*v1.Mem
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "not a member of this circle")
 	}
 	// 一次 JOIN 取出余额，避免按成员逐个查询（member_id 在余额表上有唯一索引，不会产生重复行）。
-	model := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
-		LeftJoin(consts.TaskAccountTable+" a", "a.id = m.user_id").
+	model := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Unscoped().Ctx(ctx).
+		LeftJoin(consts.TaskAccountTable+" a", "a.id = m.user_id AND a.deleted_at = 0").
 		LeftJoin(consts.TaskStarBalanceTable+" b", "b.member_id = m.id").
 		Fields("m.id AS member_id,"+memberCurrentProfileFields()+",m.gender,m.role,m.bind_status,COALESCE(b.balance,0) AS star_balance").
 		Where("m.circle_id", req.CircleId).
@@ -84,8 +84,8 @@ func (s *sTask) GetMemberDetail(ctx context.Context, in v1.MemberDetailReq) (*v1
 		}
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "not a member of this circle")
 	}
-	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
-		LeftJoin(consts.TaskAccountTable+" a", "a.id = m.user_id").
+	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Unscoped().Ctx(ctx).
+		LeftJoin(consts.TaskAccountTable+" a", "a.id = m.user_id AND a.deleted_at = 0").
 		LeftJoin(consts.TaskStarBalanceTable+" b", "b.member_id = m.id").
 		Fields(memberCurrentProfileFields()+",m.gender,COALESCE(b.balance,0) AS star_balance").
 		Where("m.id", in.MemberId).
