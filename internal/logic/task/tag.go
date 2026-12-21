@@ -144,6 +144,26 @@ func (s *sTask) findActiveTag(ctx context.Context, id uint64) (gdb.Record, error
 	return record, nil
 }
 
+// validateTaskTagForCircle 校验任务标签有效且属于当前圈子，标签编号为0时表示不使用标签。
+func validateTaskTagForCircle(ctx context.Context, circleId, tagId uint64) error {
+	if tagId == 0 {
+		return nil
+	}
+	count, err := utils.TaskDB(ctx).Model(consts.TaskTagTable).Ctx(ctx).
+		Where("id", tagId).
+		Where("circle_id", circleId).
+		Where("status", 1).
+		Where("deleted_at", 0).
+		Count()
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return gerror.NewCode(gcode.CodeNotFound, "tag not found")
+	}
+	return nil
+}
+
 // tagItemFromDB 把标签数据库记录转换为对外输出项。
 func tagItemFromDB(record gdb.Record) v1.TagItem {
 	return v1.TagItem{

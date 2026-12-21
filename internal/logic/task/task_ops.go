@@ -33,6 +33,9 @@ func (s *sTask) CreateTask(ctx context.Context, in v1.TaskCreateReq) (*v1.TaskCr
 		}
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle manager role required")
 	}
+	if err = validateTaskTagForCircle(ctx, in.CircleId, in.TagId); err != nil {
+		return nil, err
+	}
 	if err = validateTaskTimeLimit(in.TimeLimit, in.TimeLimitTime, in.DeadlineAt); err != nil {
 		return nil, err
 	}
@@ -190,6 +193,9 @@ func (s *sTask) UpdateTask(ctx context.Context, in v1.TaskUpdateReq) (*v1.TaskUp
 		}
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle manager role required")
 	}
+	if err = validateTaskTagForCircle(ctx, task["circle_id"].Uint64(), in.TagId); err != nil {
+		return nil, err
+	}
 	if err = validateTaskTimeLimit(in.TimeLimit, in.TimeLimitTime, in.DeadlineAt); err != nil {
 		return nil, err
 	}
@@ -204,6 +210,8 @@ func (s *sTask) UpdateTask(ctx context.Context, in v1.TaskUpdateReq) (*v1.TaskUp
 		definitionData := map[string]any{
 			"title":            in.Title,
 			"notes":            in.Notes,
+			"icon":             in.Icon,
+			"tag_id":           in.TagId,
 			"reward_stars":     in.RewardStars,
 			"repeat_rule":      utils.DefaultString(in.RepeatRule, consts.TaskRepeatRuleNone),
 			"repeat_config":    in.RepeatConfig,

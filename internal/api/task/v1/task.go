@@ -8,8 +8,8 @@ type TaskCreateReq struct {
 	CircleId       uint64   `json:"circleId" v:"required|min:1" dc:"圈子编号"`
 	Title          string   `json:"title" v:"required|length:1,128" dc:"任务名称"`
 	Notes          string   `json:"notes" dc:"任务备注"`
-	Icon           string   `json:"icon" dc:"任务图标"`
-	TagId          uint64   `json:"tagId" dc:"任务标签编号"`
+	Icon           string   `json:"icon" v:"length:0,128" dc:"任务图标"`
+	TagId          uint64   `json:"tagId" dc:"任务标签编号，0表示无标签"`
 	RewardStars    int      `json:"rewardStars" v:"min:0" dc:"完成奖励星星数"`
 	PenaltyStars   int      `json:"penaltyStars" v:"min:0" dc:"未完成惩罚星星数"`
 	PenaltyEnabled bool     `json:"penaltyEnabled" dc:"惩罚开关，false时超时不扣惩罚星"`
@@ -37,6 +37,8 @@ type TaskUpdateReq struct {
 	TaskId         uint64   `json:"taskId" v:"required|min:1" dc:"任务编号"`
 	Title          string   `json:"title" v:"required|length:1,128" dc:"任务名称"`
 	Notes          string   `json:"notes" dc:"任务备注"`
+	Icon           string   `json:"icon" v:"length:0,128" dc:"任务图标"`
+	TagId          uint64   `json:"tagId" dc:"任务标签编号，0表示无标签"`
 	RewardStars    int      `json:"rewardStars" v:"min:0" dc:"完成奖励星星数"`
 	PenaltyStars   int      `json:"penaltyStars" v:"min:0" dc:"未完成惩罚星星数"`
 	PenaltyEnabled bool     `json:"penaltyEnabled" dc:"惩罚开关，false时超时不扣惩罚星"`
