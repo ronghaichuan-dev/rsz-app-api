@@ -111,7 +111,8 @@ func (s *sTask) loginGuest(ctx context.Context, deviceId string) (*v1.LoginOutpu
 			}
 			return err
 		}
-		return nil
+		out, err = s.issueSession(ctx, tx, account)
+		return err
 	})
 	return out, err
 }
