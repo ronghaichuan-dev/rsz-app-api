@@ -284,8 +284,8 @@ func (s *sKids) RedeemReward(ctx context.Context, in v1.RewardRedeemInput) (*v1.
 
 // ListRewardRedeemRecords 从数据库查询奖励兑换历史，支持月份和日期范围筛选。
 func (s *sKids) ListRewardRedeemRecords(ctx context.Context, in v1.RewardRecordListInput) (*v1.RewardRecordListOutput, error) {
-	model := utils.KidsDB(ctx).Model(consts.KidsRewardRedeemRecordTable+" rr").Ctx(ctx).
-		LeftJoin(consts.KidsFamilyMemberTable+" fm", "fm.id = rr.kid_id").
+	model := utils.KidsDB(ctx).Model(consts.KidsRewardRedeemRecordTable+" rr").Unscoped().Ctx(ctx).
+		LeftJoin(consts.KidsFamilyMemberTable+" fm", "fm.id = rr.kid_id AND fm.deleted_at IS NULL").
 		Fields("rr.*, fm.name AS kid_name")
 	if in.CircleId > 0 {
 		model = model.Where("rr.circle_id", in.CircleId)

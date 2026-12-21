@@ -316,14 +316,13 @@ func collectAnalyticsPoints(ctx context.Context, kidId uint64, metric string, fr
 
 // completedTaskModel 构造指定儿童和时间范围的完成任务查询。
 func completedTaskModel(ctx context.Context, kidId uint64, from, to time.Time) *gdb.Model {
-	return utils.KidsDB(ctx).Model(consts.KidsTaskAssigneeTable+" ta").Ctx(ctx).
+	return utils.KidsDB(ctx).Model(consts.KidsTaskAssigneeTable+" ta").Unscoped().Ctx(ctx).
 		LeftJoin(consts.KidsTaskTable+" t", "t.id = ta.task_id").
 		Fields("ta.task_id,ta.kid_id,ta.photo_url,ta.completed_at,t.title,t.icon,t.star").
 		Where("ta.kid_id", kidId).
 		Where("ta.completed", 1).
 		WhereGTE("ta.completed_at", from.Format(consts.MySQLTimeLayout)).
-		WhereLTE("ta.completed_at", endOfDay(to).Format(consts.MySQLTimeLayout)).
-		Where("t.deleted_at IS NULL")
+		WhereLTE("ta.completed_at", endOfDay(to).Format(consts.MySQLTimeLayout))
 }
 
 // starAnalyticsRecords 查询指定儿童和时间范围内的星星流水。

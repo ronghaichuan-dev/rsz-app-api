@@ -411,7 +411,7 @@ func (s *sTask) RedeemReward(ctx context.Context, in v1.RewardRedeemReq) (*v1.Re
 
 // ListExchanges 查询兑换历史，可按成员、圆圈、状态、日期筛选。
 func (s *sTask) ListExchanges(ctx context.Context, in v1.ExchangeListReq) (*v1.ExchangeListOutput, error) {
-	model := utils.TaskDB(ctx).Model(consts.TaskRewardExchangeTable+" e").Ctx(ctx).
+	model := utils.TaskDB(ctx).Model(consts.TaskRewardExchangeTable+" e").Unscoped().Ctx(ctx).
 		LeftJoin(consts.TaskRewardDefinitionTable+" r", "r.id = e.reward_id").
 		Fields("e.id AS exchange_id,e.reward_id,r.name AS reward_name,e.member_id,e.cost_stars,e.status,e.exchanged_at")
 	if in.MemberId > 0 {

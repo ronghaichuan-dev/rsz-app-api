@@ -58,7 +58,7 @@ func (s *sTask) ListCompletedTasks(ctx context.Context, in v1.CompletedTaskListR
 		return nil, err
 	}
 	offset, limit := normalizeCompletedTaskPage(in.Offset, in.Limit)
-	query := utils.TaskDB(ctx).Model(consts.TaskCompletionTable+" c").Ctx(ctx).
+	query := utils.TaskDB(ctx).Model(consts.TaskCompletionTable+" c").Unscoped().Ctx(ctx).
 		LeftJoin(consts.TaskOccurrenceTable+" o", "o.id = c.occurrence_id").
 		LeftJoin(consts.TaskDefinitionTable+" d", "d.id = o.task_id").
 		Where("c.member_id", in.MemberId).
@@ -293,7 +293,7 @@ func (s *sTask) analyticsRows(ctx context.Context, circleId, memberId uint64, me
 	var records gdb.Result
 	var err error
 	if metric == v1.AnalyticsMetricTasks {
-		records, err = utils.TaskDB(ctx).Model(consts.TaskCompletionTable+" c").Ctx(ctx).
+		records, err = utils.TaskDB(ctx).Model(consts.TaskCompletionTable+" c").Unscoped().Ctx(ctx).
 			LeftJoin(consts.TaskOccurrenceTable+" o", "o.id = c.occurrence_id").
 			LeftJoin(consts.TaskDefinitionTable+" d", "d.id = o.task_id").
 			Fields("c.completed_at AS event_at").
