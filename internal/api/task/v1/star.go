@@ -50,11 +50,12 @@ const StarAdjustDirectionMinus = "minus"
 
 // StarAdjustReq 是手工调整星星请求。
 type StarAdjustReq struct {
-	g.Meta    `path:"/stars/adjust" method:"post" tags:"任务积分星星" summary:"手工调整星星"`
-	MemberId  uint64 `json:"memberId" v:"required|min:1" dc:"成员编号"`
-	Direction string `json:"direction" v:"required|in:plus,minus" dc:"调整方向：plus=增加、minus=扣减；amount只传正数"`
-	Amount    int    `json:"amount" v:"required|min:1|max:10000" dc:"调整数量，只传正数，增减由direction决定"`
-	Reason    string `json:"reason" v:"required|length:1,128" dc:"调整原因"`
+	g.Meta         `path:"/stars/adjust" method:"post" tags:"任务积分星星" summary:"手工调整星星"`
+	MemberId       uint64 `json:"memberId" v:"required|min:1" dc:"成员编号"`
+	Direction      string `json:"direction" v:"required|in:plus,minus" dc:"调整方向：plus=增加、minus=扣减；amount只传正数"`
+	Amount         int    `json:"amount" v:"required|min:1|max:10000" dc:"调整数量，只传正数，增减由direction决定"`
+	Reason         string `json:"reason" v:"required|length:1,128" dc:"调整原因"`
+	IdempotencyKey string `json:"Idempotency-Key,omitempty" p:"Idempotency-Key" in:"header" v:"required#idempotency key is required" dc:"幂等 UUID；相同操作重试时复用，变更参数返回 409"`
 }
 
 // StarAdjustOutput 是手工调整星星业务输出。

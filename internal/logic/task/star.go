@@ -155,23 +155,22 @@ func decodeLedgerCursor(cursor string) (int64, uint64, error) {
 	return createdAt, id, nil
 }
 
-// AdjustStars 手工调整星星余额，在事务内写流水并更新余额投影。
+// AdjustStars 手工调整星星余额并写流水，使用幂等键重放首次成功结果。
 func (s *sTask) AdjustStars(ctx context.Context, in v1.StarAdjustReq) (*v1.StarAdjustOutput, error) {
 	// direction 决定增减，amount 始终为正数。minus 时取负值并禁止扣成负数。
 	amount := in.Amount
 	if in.Direction == v1.StarAdjustDirectionMinus {
 		amount = -amount
 	}
-	var out *v1.StarAdjustOutput
-	err := utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+	key := in.IdempotencyKey
+	in.IdempotencyKey = ""
+	return runTaskWrite(ctx, consts.TaskIdempotencyStarAdjust, key, in, func(ctx context.Context, tx gdb.TX) (*v1.StarAdjustOutput, error) {
 		balance, err := changeStarBalanceWithFloor(ctx, tx, in.MemberId, amount, consts.TaskLedgerAdjustment, in.Reason, "", 0)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		out = &v1.StarAdjustOutput{MemberId: in.MemberId, Balance: balance}
-		return nil
+		return &v1.StarAdjustOutput{MemberId: in.MemberId, Balance: balance}, nil
 	})
-	return out, err
 }
 
 // GetStarRanking 查询星星排行榜。circleId 为 0 时不限制圈子，返回所有有效成员的总榜。

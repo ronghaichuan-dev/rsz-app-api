@@ -361,24 +361,25 @@ func (s *sTask) DeleteReward(ctx context.Context, in v1.RewardDeleteReq) (*v1.Re
 	return &v1.RewardDeleteOutput{RewardId: in.RewardId}, nil
 }
 
-// RedeemReward 兑换奖励，在事务内校验余额和重复周期并扣减星星。
+// RedeemReward 兑换奖励并扣减星星，使用幂等键重放首次成功结果。
 func (s *sTask) RedeemReward(ctx context.Context, in v1.RewardRedeemReq) (*v1.RewardRedeemOutput, error) {
-	var out *v1.RewardRedeemOutput
-	err := utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+	key := in.IdempotencyKey
+	in.IdempotencyKey = ""
+	return runTaskWrite(ctx, consts.TaskIdempotencyRewardRedeem, key, in, func(ctx context.Context, tx gdb.TX) (*v1.RewardRedeemOutput, error) {
 		reward, err := tx.Model(consts.TaskRewardDefinitionTable).Ctx(ctx).
 			Where("id", in.RewardId).Where("status", 1).Where("deleted_at", 0).One()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if reward.IsEmpty() {
-			return gerror.NewCode(gcode.CodeNotFound, "reward not found")
+			return nil, gerror.NewCode(gcode.CodeNotFound, "reward not found")
 		}
 		if !s.memberCanRedeemInTx(ctx, tx, in.RewardId, in.MemberId) {
-			return gerror.NewCode(gcode.CodeNotAuthorized, "member is not assigned to this reward")
+			return nil, gerror.NewCode(gcode.CodeNotAuthorized, "member is not assigned to this reward")
 		}
 		cost := reward["cost_stars"].Int()
 		if err = s.checkRewardCooldownInTx(ctx, tx, reward, in.MemberId); err != nil {
-			return err
+			return nil, err
 		}
 		// 余额校验交给 changeStarBalanceWithFloor 的原子条件更新，
 		// 避免"先读后扣"在并发下超扣。minBalance=0 保证不会扣成负数。
@@ -390,23 +391,21 @@ func (s *sTask) RedeemReward(ctx context.Context, in v1.RewardRedeemReq) (*v1.Re
 			"exchanged_at": utils.NowUnix(),
 		}).InsertAndGetId()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		balance, err := changeStarBalanceWithFloor(ctx, tx, in.MemberId, -cost, consts.TaskLedgerRewardExchange,
 			commoni18n.Tf(ctx, "redeem reward", reward["name"].String()), utils.Uint64String(uint64(exchangeId)), 0)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err = s.notifyCircleManagers(ctx, tx, reward["circle_id"].Uint64(),
 			commoni18n.T(ctx, "reward redemption notice"),
 			commoni18n.Tf(ctx, "member requested redemption", reward["name"].String()),
 			consts.TaskNotifyRewardExchanged, utils.Uint64String(uint64(exchangeId))); err != nil {
-			return err
+			return nil, err
 		}
-		out = &v1.RewardRedeemOutput{ExchangeId: uint64(exchangeId), StarBalance: balance}
-		return nil
+		return &v1.RewardRedeemOutput{ExchangeId: uint64(exchangeId), StarBalance: balance}, nil
 	})
-	return out, err
 }
 
 // ListExchanges 查询兑换历史，可按成员、圆圈、状态、日期筛选。

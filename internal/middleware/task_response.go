@@ -31,6 +31,9 @@ func TaskResponse(r *ghttp.Request) {
 		if code == gcode.CodeNil {
 			code = gcode.CodeInternalError
 		}
+		if code.Code() == http.StatusConflict {
+			r.Response.WriteHeader(http.StatusConflict)
+		}
 		msg = commoni18n.ErrorMessage(r.Context(), err)
 	} else {
 		if r.Response.Status > 0 && r.Response.Status != http.StatusOK {

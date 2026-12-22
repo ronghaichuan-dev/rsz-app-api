@@ -90,7 +90,7 @@ type (
 		DeleteReward(ctx context.Context, in v1.RewardDeleteReq) (*v1.RewardDeleteOutput, error)
 		// ListRewards 查询圈子奖励列表。
 		ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.RewardListOutput, error)
-		// RedeemReward 兑换奖励，在事务内校验余额和重复周期并扣减星星。
+		// RedeemReward 兑换奖励并扣减星星，使用幂等键重放首次成功结果。
 		RedeemReward(ctx context.Context, in v1.RewardRedeemReq) (*v1.RewardRedeemOutput, error)
 		// ListExchanges 查询兑换历史，可按成员、圆圈、状态、日期筛选。
 		ListExchanges(ctx context.Context, in v1.ExchangeListReq) (*v1.ExchangeListOutput, error)
@@ -112,7 +112,7 @@ type (
 		GetStarBalance(ctx context.Context, memberId uint64) (*v1.StarBalanceOutput, error)
 		// ListStarLedger 查询成员星星流水，按时间倒序返回。
 		ListStarLedger(ctx context.Context, in v1.StarLedgerListReq) (*v1.StarLedgerListOutput, error)
-		// AdjustStars 手工调整星星余额，在事务内写流水并更新余额投影。
+		// AdjustStars 手工调整星星余额并写流水，使用幂等键重放首次成功结果。
 		AdjustStars(ctx context.Context, in v1.StarAdjustReq) (*v1.StarAdjustOutput, error)
 		// GetStarRanking 查询星星排行榜。circleId 为 0 时不限制圈子，返回所有有效成员的总榜。
 		// 排序下推到数据库，按余额降序、余额相同按成员编号升序，保证分页间名次稳定。

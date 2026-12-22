@@ -92,9 +92,10 @@ type RewardListItem struct {
 
 // RewardRedeemReq 是兑换奖励请求。
 type RewardRedeemReq struct {
-	g.Meta   `path:"/rewards/{rewardId}/redeem" method:"post" tags:"任务积分奖励" summary:"兑换奖励"`
-	RewardId uint64 `json:"rewardId" v:"required|min:1" dc:"奖励编号"`
-	MemberId uint64 `json:"memberId" v:"required|min:1" dc:"成员编号"`
+	g.Meta         `path:"/rewards/{rewardId}/redeem" method:"post" tags:"任务积分奖励" summary:"兑换奖励"`
+	RewardId       uint64 `json:"rewardId" v:"required|min:1" dc:"奖励编号"`
+	MemberId       uint64 `json:"memberId" v:"required|min:1" dc:"成员编号"`
+	IdempotencyKey string `json:"Idempotency-Key,omitempty" p:"Idempotency-Key" in:"header" v:"required#idempotency key is required" dc:"幂等 UUID；相同操作重试时复用，变更参数返回 409"`
 }
 
 // RewardRedeemOutput 是兑换奖励业务输出。

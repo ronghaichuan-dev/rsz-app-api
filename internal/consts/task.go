@@ -1,5 +1,18 @@
 package consts
 
+const (
+	// TaskIdempotencyHeader 是 task 写接口使用的幂等请求头。
+	TaskIdempotencyHeader = "Idempotency-Key"
+	// TaskMissingIdempotencyKey 是缺少幂等请求头的翻译键。
+	TaskMissingIdempotencyKey = "idempotency key is required"
+	// TaskInvalidIdempotencyKey 是幂等请求头格式错误的翻译键。
+	TaskInvalidIdempotencyKey = "idempotency key must be a single UUID"
+	// TaskIdempotencyRewardRedeem 是奖励兑换的幂等操作标识。
+	TaskIdempotencyRewardRedeem = "reward_redeem"
+	// TaskIdempotencyStarAdjust 是手工调整星星的幂等操作标识。
+	TaskIdempotencyStarAdjust = "star_adjust"
+)
+
 // task 数据库表名常量。
 const (
 	// TaskAccountTable 是 task 账号表名。

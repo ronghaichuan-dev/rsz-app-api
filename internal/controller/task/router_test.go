@@ -2,11 +2,17 @@ package task
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/util/guid"
+
+	commoni18n "rslytics-app-api/internal/common/i18n"
+	"rslytics-app-api/internal/middleware"
 )
 
 // TestTaskRoutesRegistered 验证任务和奖励的全部路由均已注册，
@@ -40,5 +46,62 @@ func TestTaskRoutesRegistered(t *testing.T) {
 		if !registered[route] {
 			t.Errorf("路由未注册: %s", route)
 		}
+	}
+}
+
+// TestTaskWritesRequireIdempotencyHeader 验证两个写接口都要求客户端提供单个幂等请求头。
+func TestTaskWritesRequireIdempotencyHeader(t *testing.T) {
+	commoni18n.Init()
+	s := g.Server(guid.S())
+	s.SetPort(0)
+	s.SetDumpRouterMap(false)
+	s.Use(middleware.I18n, middleware.TaskResponse)
+	Register(context.Background(), s.Group(""))
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Shutdown()
+
+	tests := []struct {
+		path string
+		body string
+	}{
+		{"/v1/rewards/1/redeem", `{"memberId":1}`},
+		{"/v1/stars/adjust", `{"memberId":1,"direction":"plus","amount":1,"reason":"测试"}`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.path, func(t *testing.T) {
+			key := "550e8400-e29b-41d4-a716-446655440000"
+			bodyWithKey := strings.TrimSuffix(tc.body, "}") + `,"Idempotency-Key":"` + key + `"}`
+			badRequests := []struct {
+				body    string
+				headers []string
+				want    string
+			}{
+				{tc.body, nil, "The Idempotency-Key header is required"},
+				{bodyWithKey, nil, "The Idempotency-Key header is required"},
+				{tc.body, []string{key, key}, "The Idempotency-Key header must contain a single UUID"},
+			}
+			for _, test := range badRequests {
+				req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(test.body))
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("Language", "en")
+				for _, value := range test.headers {
+					req.Header.Add("Idempotency-Key", value)
+				}
+				recorder := httptest.NewRecorder()
+				s.ServeHTTP(recorder, req)
+				var result struct {
+					Code    int    `json:"code"`
+					Message string `json:"message"`
+				}
+				if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
+					t.Fatal(err)
+				}
+				if result.Code == 0 || result.Message != test.want {
+					t.Fatalf("期望错误提示 %q，实际响应 %s", test.want, recorder.Body.String())
+				}
+			}
+		})
 	}
 }

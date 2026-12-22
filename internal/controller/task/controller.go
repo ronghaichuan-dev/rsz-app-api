@@ -2,8 +2,15 @@ package task
 
 import (
 	"context"
+	"strconv"
+
+	"github.com/gogf/gf/v2/errors/gcode"
+	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/net/ghttp"
 
 	v1 "rslytics-app-api/internal/api/task/v1"
+	"rslytics-app-api/internal/consts"
 	"rslytics-app-api/internal/service"
 )
 
@@ -107,6 +114,11 @@ func (c *Controller) ListStarLedger(ctx context.Context, req *v1.StarLedgerListR
 
 // AdjustStars 处理手工调整星星请求。
 func (c *Controller) AdjustStars(ctx context.Context, req *v1.StarAdjustReq) (*v1.StarAdjustOutput, error) {
+	key, err := requestIdempotencyKey(g.RequestFromCtx(ctx))
+	if err != nil {
+		return nil, err
+	}
+	req.IdempotencyKey = key
 	return service.Task().AdjustStars(ctx, *req)
 }
 
@@ -137,7 +149,35 @@ func (c *Controller) ListRewards(ctx context.Context, req *v1.RewardListReq) (*v
 
 // RedeemReward 处理兑换奖励请求。
 func (c *Controller) RedeemReward(ctx context.Context, req *v1.RewardRedeemReq) (*v1.RewardRedeemOutput, error) {
+	request := g.RequestFromCtx(ctx)
+	key, err := requestIdempotencyKey(request)
+	if err != nil {
+		return nil, err
+	}
+	req.IdempotencyKey = key
+	// 奖励编号以路由参数为准，确保不同奖励的请求可以识别为幂等冲突。
+	rewardID, err := strconv.ParseUint(request.GetRouter("rewardId").String(), 10, 64)
+	if err != nil || rewardID == 0 {
+		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "invalid reward id")
+	}
+	req.RewardId = rewardID
 	return service.Task().RedeemReward(ctx, *req)
+}
+
+// requestIdempotencyKey 仅接受请求头中的单个幂等键。
+func requestIdempotencyKey(request *ghttp.Request) (string, error) {
+	if request == nil {
+		return "", gerror.NewCode(gcode.CodeMissingParameter, consts.TaskMissingIdempotencyKey)
+	}
+	values := request.Header.Values(consts.TaskIdempotencyHeader)
+	switch len(values) {
+	case 0:
+		return "", gerror.NewCode(gcode.CodeMissingParameter, consts.TaskMissingIdempotencyKey)
+	case 1:
+		return values[0], nil
+	default:
+		return "", gerror.NewCode(gcode.CodeInvalidParameter, consts.TaskInvalidIdempotencyKey)
+	}
 }
 
 // ListExchanges 处理兑换历史请求。
