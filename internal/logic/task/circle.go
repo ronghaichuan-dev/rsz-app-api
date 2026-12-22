@@ -50,7 +50,7 @@ func (s *sTask) CreateCircle(ctx context.Context, in v1.CircleCreateReq) (*v1.Ci
 	return out, err
 }
 
-// ListCircles 查询当前用户拥有或加入的圈子及角色，并按圈子编号分页。
+// ListCircles 查询当前用户拥有或加入的圈子、头像及角色，并按圈子编号分页。
 func (s *sTask) ListCircles(ctx context.Context, in v1.CircleListReq) (*v1.CircleListOutput, error) {
 	userId, err := currentUserId(ctx)
 	if err != nil {
@@ -68,7 +68,7 @@ func (s *sTask) ListCircles(ctx context.Context, in v1.CircleListReq) (*v1.Circl
 	var ownerModel, joinedModel *gdb.Model
 	if roleFilter == "" || roleFilter == consts.TaskRoleOwner || roleFilter == consts.TaskCircleRoleFilterManaged {
 		ownerModel = db.Model(consts.TaskCircleTable).Ctx(ctx).
-			Fields("id AS circle_id,name,'"+consts.TaskRoleOwner+"' AS role").
+			Fields("id AS circle_id,name,avatar_url,'"+consts.TaskRoleOwner+"' AS role").
 			Where("owner_user_id", userId).
 			Where("status", 1).
 			Where("deleted_at", 0)
@@ -76,7 +76,7 @@ func (s *sTask) ListCircles(ctx context.Context, in v1.CircleListReq) (*v1.Circl
 	if roleFilter == "" || roleFilter == consts.TaskRoleAdministrator || roleFilter == consts.TaskRoleMember || roleFilter == consts.TaskCircleRoleFilterManaged {
 		joinedModel = db.Model(consts.TaskCircleMemberTable+" m").Ctx(ctx).
 			LeftJoin(consts.TaskCircleTable+" c", "c.id = m.circle_id").
-			Fields("c.id AS circle_id,c.name,m.role").
+			Fields("c.id AS circle_id,c.name,c.avatar_url,m.role").
 			Where("m.user_id", userId).
 			Where("m.status", 1).
 			Where("m.deleted_at", 0).
@@ -113,9 +113,10 @@ func (s *sTask) ListCircles(ctx context.Context, in v1.CircleListReq) (*v1.Circl
 	}
 	for _, record := range records {
 		item := v1.CircleListItem{
-			CircleId: record["circle_id"].Uint64(),
-			Name:     record["name"].String(),
-			Role:     record["role"].String(),
+			CircleId:  record["circle_id"].Uint64(),
+			Name:      record["name"].String(),
+			AvatarUrl: record["avatar_url"].String(),
+			Role:      record["role"].String(),
 		}
 		out.List = append(out.List, item)
 		if item.Role == consts.TaskRoleOwner || item.Role == consts.TaskRoleAdministrator {
@@ -146,7 +147,7 @@ func (s *sTask) SelectCircle(ctx context.Context, in v1.CircleSelectReq) (*v1.Ci
 	return &v1.CircleSelectOutput{CircleId: in.CircleId}, nil
 }
 
-// GetCircleSelection 查询用户当前选中的圈子。
+// GetCircleSelection 查询用户当前选中的圈子及其头像。
 // 未选择过、所选圈子已解散或用户已不是所有者及有效成员时返回空（circleId=0），由前端回退到圈子列表。
 func (s *sTask) GetCircleSelection(ctx context.Context, _ v1.CircleSelectionReq) (*v1.CircleSelectionOutput, error) {
 	userId, err := currentUserId(ctx)
@@ -157,7 +158,7 @@ func (s *sTask) GetCircleSelection(ctx context.Context, _ v1.CircleSelectionReq)
 	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleSelectionTable+" s").Unscoped().Ctx(ctx).
 		LeftJoin(consts.TaskCircleTable+" c", "c.id = s.circle_id").
 		LeftJoin(consts.TaskCircleMemberTable+" m", "m.circle_id = s.circle_id AND m.user_id = s.user_id").
-		Fields("s.circle_id,c.name,m.role,m.id AS member_id,c.owner_user_id").
+		Fields("s.circle_id,c.name,c.avatar_url,m.role,m.id AS member_id,c.owner_user_id").
 		Where("s.user_id", userId).
 		Where("c.status", 1).
 		Where("c.deleted_at", 0).
@@ -175,10 +176,11 @@ func (s *sTask) GetCircleSelection(ctx context.Context, _ v1.CircleSelectionReq)
 		memberId = 0
 	}
 	return &v1.CircleSelectionOutput{
-		CircleId: record["circle_id"].Uint64(),
-		Name:     record["name"].String(),
-		Role:     role,
-		MemberId: memberId,
+		CircleId:  record["circle_id"].Uint64(),
+		Name:      record["name"].String(),
+		AvatarUrl: record["avatar_url"].String(),
+		Role:      role,
+		MemberId:  memberId,
 	}, nil
 }
 

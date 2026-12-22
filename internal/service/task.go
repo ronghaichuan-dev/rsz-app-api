@@ -14,14 +14,16 @@ type (
 	ITask interface {
 		// GetAccount 按登录账号编号查询账号资料。
 		GetAccount(ctx context.Context) (*v1.AccountGetRes, error)
-		// UpdateAccount 更新当前登录用户的昵称、头像和虚拟形象，未传字段保留原值。
+		// UpdateAccount 更新当前登录用户的昵称、头像和虚拟形象。
+		// 只更新显式传入的字段，不传的字段保留原值；传空串可清空头像或虚拟形象。
 		UpdateAccount(ctx context.Context, in v1.AccountUpdateReq) (*v1.AccountUpdateOutput, error)
 		// DeleteAccount 注销当前账号并清空全部资料。
 		// 事务内完成：解散本人 owner 的圈子 -> 移除所有圈子成员关系 -> 撤销会话
 		// -> 清理授权绑定 -> 软删账号 -> 清当前圈子选择。业务历史保留供审计。
 		DeleteAccount(ctx context.Context, in v1.AccountDeleteReq) (*v1.AccountDeleteOutput, error)
-		// AccountOAuthCallback 处理 Google 授权码回调，验证身份后注销对应账号。
-		// 公开接口，无需 JWT；身份由 Google 授权码与绑定关系保证。
+		// AccountOAuthCallback 处理 Google 授权码回调。
+		// 流程：code 换 Google 身份 -> 按 provider_sub 找绑定账号 -> 复用注销事务 -> 返回前端结果页地址。
+		// 该接口无需登录态，身份完全由 Google 授权码保证。
 		AccountOAuthCallback(ctx context.Context, in v1.AccountOAuthCallbackReq) (*v1.AccountOAuthCallbackOutput, error)
 		// GetAnalyticsSummary 查询成员任务完成数或星星数量统计汇总。
 		GetAnalyticsSummary(ctx context.Context, in v1.AnalyticsSummaryReq) (*v1.AnalyticsSummaryOutput, error)
@@ -29,14 +31,14 @@ type (
 		ListCompletedTasks(ctx context.Context, in v1.CompletedTaskListReq) (*v1.CompletedTaskListOutput, error)
 		// CompareAnalytics 对比两名成员的任务或星星统计。
 		CompareAnalytics(ctx context.Context, in v1.AnalyticsCompareReq) (*v1.AnalyticsCompareOutput, error)
-		// CreateCircle 创建圈子并把当前用户设为所有者。
+		// CreateCircle 创建圈子并记录当前用户为所有者，不创建所有者成员记录。
 		CreateCircle(ctx context.Context, in v1.CircleCreateReq) (*v1.CircleCreateOutput, error)
-		// ListCircles 查询当前用户拥有或加入的圈子及角色，并按圈子编号分页。
+		// ListCircles 查询当前用户拥有或加入的圈子、头像及角色，并按圈子编号分页。
 		ListCircles(ctx context.Context, in v1.CircleListReq) (*v1.CircleListOutput, error)
-		// SelectCircle 选择当前圈子，校验用户必须是该圈子成员。
+		// SelectCircle 选择当前圈子，校验用户是所有者或有效成员。
 		SelectCircle(ctx context.Context, in v1.CircleSelectReq) (*v1.CircleSelectOutput, error)
-		// GetCircleSelection 查询用户当前选中的圈子。
-		// 未选择过、所选圈子已解散或用户已不是有效成员时返回空（circleId=0），由前端回退到圈子列表。
+		// GetCircleSelection 查询用户当前选中的圈子及其头像。
+		// 未选择过、所选圈子已解散或用户已不是所有者及有效成员时返回空（circleId=0），由前端回退到圈子列表。
 		GetCircleSelection(ctx context.Context, _ v1.CircleSelectionReq) (*v1.CircleSelectionOutput, error)
 		// UpdateCircle 更新圈子资料，仅所有者可操作。
 		UpdateCircle(ctx context.Context, in v1.CircleUpdateReq) (*v1.CircleUpdateOutput, error)
@@ -45,11 +47,21 @@ type (
 		DeleteCircle(ctx context.Context, in v1.CircleDeleteReq) (*v1.CircleDeleteOutput, error)
 		// LeaveCircle 退出群组，所有者不可直接退出（须先解散）。
 		LeaveCircle(ctx context.Context, in v1.CircleLeaveReq) (*v1.CircleLeaveOutput, error)
+		// SendDailyReminders 按用户设置的本地时区发送每日提醒。
+		// 由 server 层 cron 每分钟调用；每个用户每个当地日期只发送一次，
+		// 通过 task_daily_reminder_delivery 的唯一索引保证多副本部署下幂等。
+		SendDailyReminders(ctx context.Context) error
+		// SaveDeviceNotification 登记或更新当前账号的设备令牌与推送偏好。
+		// 同一 user_id + device_id 重复提交按更新处理；字段按全量覆盖语义生效。
+		SaveDeviceNotification(ctx context.Context, in v1.DeviceNotificationSaveReq) (*v1.DeviceNotificationSaveOutput, error)
+		// DeleteDeviceNotification 解绑设备令牌：直接删除登记行，后续事件不再入队。
+		// 重复解绑按成功处理（幂等）。
+		DeleteDeviceNotification(ctx context.Context, in v1.DeviceNotificationDeleteReq) (*v1.DeviceNotificationDeleteOutput, error)
 		// Login 根据登录方式完成 task 用户登录。
 		Login(ctx context.Context, in v1.UserLoginReq) (*v1.LoginOutput, error)
-		// ListMembers 查询圈子成员列表。
+		// ListMembers 查询圈子成员列表，历史所有者成员记录的展示资料实时读取账号表。
 		ListMembers(ctx context.Context, req *v1.MemberListReq) (*v1.MemberListOutput, error)
-		// GetMemberDetail 查询圈子内成员详情，仅圈子有效成员可查看。
+		// GetMemberDetail 查询圈子内成员详情，仅圈子有效成员可查看，历史所有者资料实时读取账号表。
 		// 目标成员必须属于该圈子且仍有效，否则返回 404。
 		GetMemberDetail(ctx context.Context, in v1.MemberDetailReq) (*v1.MemberDetailOutput, error)
 		// CreateMember 添加圈子成员，仅管理员或所有者可操作。
@@ -73,35 +85,31 @@ type (
 		// NotifyDueSoonTasks 扫描截止时间前 1 小时内仍未完成的任务，通知管理员"任务即将过期"。
 		// 每个 occurrence 只提醒一次（按 notification 表的 notify_type+reference_id 去重）。
 		NotifyDueSoonTasks(ctx context.Context) error
-		// SendTaskReminders 扫描到达提醒时间的待完成任务实例，通知被分配成员。
-		// 每个 occurrence 只提醒一次（occurrence.remind_sent CAS 去重）。
-		SendTaskReminders(ctx context.Context) error
-		// SendDailyReminders 按用户设置的本地时区发送每日提醒。
-		// 由 server 层 cron 每分钟调用；每个用户每个当地日期只写一条通知。
-		SendDailyReminders(ctx context.Context) error
-		// DispatchPushDeliveries 派发推送待发记录。
-		// 仅 iOS + 已配置 APNs 时实际发送；其他平台或缺少凭据时标记跳过。
+		// DispatchPushDeliveries 扫描待发推送并派发。
+		// 未配置 APNs、非 iOS 平台或空令牌直接标记跳过，避免无限重试；
+		// 网络/服务端错误保留 pending 并按 attempts 限制重试次数。
 		DispatchPushDeliveries(ctx context.Context) error
+		// SendTaskReminders 扫描到达提醒时间的待完成任务实例，给被分配成员写一条通知。
+		// 由 server 层 cron 每分钟调用；remind_sent 用 CAS 保证多副本下只发送一次。
+		SendTaskReminders(ctx context.Context) error
 		// CreateReward 创建奖励并保存可兑换成员分配。
 		CreateReward(ctx context.Context, in v1.RewardCreateReq) (*v1.RewardCreateOutput, error)
 		// UpdateReward 管理员编辑奖励：更新奖励定义并按入参重建可兑换成员分配。
 		// 已发生的兑换记录与星星流水不随编辑变更，保持历史账目不变。
 		UpdateReward(ctx context.Context, in v1.RewardUpdateReq) (*v1.RewardUpdateOutput, error)
-		// DeleteReward 管理员删除奖励：CAS 软删定义，保留兑换记录与星星流水。
-		// 待兑现记录仍可通过 HandleExchange 处理；重复删除返回 404。
-		DeleteReward(ctx context.Context, in v1.RewardDeleteReq) (*v1.RewardDeleteOutput, error)
 		// ListRewards 查询圈子奖励列表。
+		// 传入 memberId 时，额外回传该成员的兑换状态与下次可兑换时间；
+		// 未传 memberId 时仍返回每个奖励的 cooldownDays 和 memberIds。
 		ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.RewardListOutput, error)
-		// RedeemReward 兑换奖励并扣减星星，使用幂等键重放首次成功结果。
+		// DeleteReward 管理员删除奖励：CAS 软删定义，保留兑换记录与星星流水。
+		// 待兑现记录仍可通过兑换状态接口处理；重复删除返回 404。
+		DeleteReward(ctx context.Context, in v1.RewardDeleteReq) (*v1.RewardDeleteOutput, error)
+		// RedeemReward 扣减星星并在同一事务内直接兑现奖励，使用幂等键重放首次成功结果。
 		RedeemReward(ctx context.Context, in v1.RewardRedeemReq) (*v1.RewardRedeemOutput, error)
 		// ListExchanges 查询兑换历史，可按成员、圆圈、状态、日期筛选。
 		ListExchanges(ctx context.Context, in v1.ExchangeListReq) (*v1.ExchangeListOutput, error)
-		// HandleExchange 处理兑换兑现状态，撤销时回滚星星。
+		// HandleExchange 兼容处理历史待兑现记录，撤销时退回星星。
 		HandleExchange(ctx context.Context, in v1.ExchangeHandleReq) (*v1.ExchangeHandleOutput, error)
-		// SaveDeviceNotification 登记或更新当前账号的设备令牌与推送偏好，同一设备重复提交按更新处理。
-		SaveDeviceNotification(ctx context.Context, in v1.DeviceNotificationSaveReq) (*v1.DeviceNotificationSaveOutput, error)
-		// DeleteDeviceNotification 解绑设备令牌，重复解绑按成功处理。
-		DeleteDeviceNotification(ctx context.Context, in v1.DeviceNotificationDeleteReq) (*v1.DeviceNotificationDeleteOutput, error)
 		// ListNotifications 查询当前用户的通知列表。
 		ListNotifications(ctx context.Context, in v1.NotificationListReq) (*v1.NotificationListOutput, error)
 		// ReadNotification 标记通知已读，仅允许通知接收人操作。
@@ -112,7 +120,8 @@ type (
 		UpdateUserSetting(ctx context.Context, in v1.UserSettingUpdateReq) (*v1.UserSettingUpdateOutput, error)
 		// GetStarBalance 查询成员星星余额，余额不存在时按 0 返回。
 		GetStarBalance(ctx context.Context, memberId uint64) (*v1.StarBalanceOutput, error)
-		// ListStarLedger 查询成员星星流水，按时间倒序返回。
+		// ListStarLedger 查询成员星星流水：按 created_at+id 稳定倒序，
+		// 支持按指定时区的日期范围过滤，并提供 offset 与 keyset 两种分页方式。
 		ListStarLedger(ctx context.Context, in v1.StarLedgerListReq) (*v1.StarLedgerListOutput, error)
 		// AdjustStars 手工调整星星余额并写流水，使用幂等键重放首次成功结果。
 		AdjustStars(ctx context.Context, in v1.StarAdjustReq) (*v1.StarAdjustOutput, error)

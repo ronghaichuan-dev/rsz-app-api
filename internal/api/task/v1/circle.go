@@ -24,9 +24,10 @@ type CircleListOutput struct {
 
 // CircleListItem 是圈子列表项。
 type CircleListItem struct {
-	CircleId uint64 `json:"circleId" dc:"圈子编号"`
-	Name     string `json:"name" dc:"圈子名称"`
-	Role     string `json:"role" dc:"当前用户角色"`
+	CircleId  uint64 `json:"circleId" dc:"圈子编号"`
+	Name      string `json:"name" dc:"圈子名称"`
+	AvatarUrl string `json:"avatarUrl" dc:"圈子头像地址，未设置时为空字符串"`
+	Role      string `json:"role" dc:"当前用户角色"`
 }
 
 // CircleSelectReq 是选择当前圈子请求。
@@ -48,8 +49,9 @@ type CircleSelectionReq struct {
 // CircleSelectionOutput 是当前选中圈子业务输出。
 // circleId 为 0 表示用户尚未选择过圈子或所选圈子已失效，前端应回退到 /circles 列表。
 type CircleSelectionOutput struct {
-	CircleId uint64 `json:"circleId" dc:"圈子编号，0表示未选择或已失效"`
-	Name     string `json:"name" dc:"圈子名称"`
-	Role     string `json:"role" dc:"当前用户在该圈子的角色"`
-	MemberId uint64 `json:"memberId" dc:"当前用户在该圈子的成员编号；所有者无成员记录时为0"`
+	CircleId  uint64 `json:"circleId" dc:"圈子编号，0表示未选择或已失效"`
+	Name      string `json:"name" dc:"圈子名称"`
+	AvatarUrl string `json:"avatarUrl" dc:"圈子头像地址，未设置时为空字符串"`
+	Role      string `json:"role" dc:"当前用户在该圈子的角色"`
+	MemberId  uint64 `json:"memberId" dc:"当前用户在该圈子的成员编号；所有者无成员记录时为0"`
 }

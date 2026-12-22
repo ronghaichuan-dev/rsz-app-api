@@ -90,9 +90,9 @@ type RewardListItem struct {
 	NextAvailableAt int64    `json:"nextAvailableAt" dc:"传入memberId时：下次可兑换的UTC Unix秒；0表示无需等待或永久不可兑换，需结合redeemStatus判断"`
 }
 
-// RewardRedeemReq 是兑换奖励请求。
+// RewardRedeemReq 是直接兑换奖励请求。
 type RewardRedeemReq struct {
-	g.Meta         `path:"/rewards/{rewardId}/redeem" method:"post" tags:"任务积分奖励" summary:"兑换奖励"`
+	g.Meta         `path:"/rewards/{rewardId}/redeem" method:"post" tags:"任务积分奖励" summary:"直接兑换奖励"`
 	RewardId       uint64 `json:"rewardId" v:"required|min:1" dc:"奖励编号"`
 	MemberId       uint64 `json:"memberId" v:"required|min:1" dc:"成员编号"`
 	IdempotencyKey string `json:"Idempotency-Key,omitempty" p:"Idempotency-Key" in:"header" v:"required#idempotency key is required" dc:"幂等 UUID；相同操作重试时复用，变更参数返回 409"`
@@ -134,9 +134,9 @@ type ExchangeListItem struct {
 	ExchangedAt int64  `json:"exchangedAt" dc:"兑换时间Unix秒时间戳"`
 }
 
-// ExchangeHandleReq 是处理兑换状态请求。
+// ExchangeHandleReq 是处理历史待兑现记录的请求。
 type ExchangeHandleReq struct {
-	g.Meta     `path:"/rewards/exchanges/{exchangeId}/status" method:"put" tags:"任务积分奖励" summary:"处理兑换状态"`
+	g.Meta     `path:"/rewards/exchanges/{exchangeId}/status" method:"put" tags:"任务积分奖励" summary:"处理历史待兑现记录"`
 	ExchangeId uint64 `json:"exchangeId" v:"required|min:1" dc:"兑换编号"`
 	Status     string `json:"status" v:"required|in:redeemed,cancelled" dc:"目标状态：redeemed=已兑现、cancelled=已撤销"`
 }

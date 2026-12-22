@@ -223,7 +223,7 @@ func (s *sTask) ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.Rewar
 		}
 	}
 
-	// 批量读取该成员每个奖励最近一次已兑现时间；只查一次余额用于回显。
+	// 批量读取该成员每个奖励最近一次有效兑换时间。
 	lastRedeemed := make(map[uint64]int64, len(rewardIds))
 	balance := 0
 	if in.MemberId > 0 && len(rewardIds) > 0 {
@@ -361,13 +361,15 @@ func (s *sTask) DeleteReward(ctx context.Context, in v1.RewardDeleteReq) (*v1.Re
 	return &v1.RewardDeleteOutput{RewardId: in.RewardId}, nil
 }
 
-// RedeemReward 兑换奖励并扣减星星，使用幂等键重放首次成功结果。
+// RedeemReward 扣减星星并在同一事务内直接兑现奖励，使用幂等键重放首次成功结果。
 func (s *sTask) RedeemReward(ctx context.Context, in v1.RewardRedeemReq) (*v1.RewardRedeemOutput, error) {
 	key := in.IdempotencyKey
 	in.IdempotencyKey = ""
 	return runTaskWrite(ctx, consts.TaskIdempotencyRewardRedeem, key, in, func(ctx context.Context, tx gdb.TX) (*v1.RewardRedeemOutput, error) {
+		// 先锁定奖励，再读取兑换历史，防止不同幂等键并发绕过一次性或冷却限制。
 		reward, err := tx.Model(consts.TaskRewardDefinitionTable).Ctx(ctx).
-			Where("id", in.RewardId).Where("status", 1).Where("deleted_at", 0).One()
+			Fields("id,circle_id,name,cost_stars,repeat_rule,cooldown_days").
+			Where("id", in.RewardId).Where("status", 1).Where("deleted_at", 0).LockUpdate().One()
 		if err != nil {
 			return nil, err
 		}
@@ -383,25 +385,26 @@ func (s *sTask) RedeemReward(ctx context.Context, in v1.RewardRedeemReq) (*v1.Re
 		}
 		// 余额校验交给 changeStarBalanceWithFloor 的原子条件更新，
 		// 避免"先读后扣"在并发下超扣。minBalance=0 保证不会扣成负数。
+		exchangedAt := utils.NowUnix()
 		exchangeId, err := tx.Model(consts.TaskRewardExchangeTable).Ctx(ctx).Data(map[string]any{
 			"reward_id":    in.RewardId,
 			"member_id":    in.MemberId,
 			"cost_stars":   cost,
-			"status":       consts.TaskExchangePending,
-			"exchanged_at": utils.NowUnix(),
+			"status":       consts.TaskExchangeRedeemed,
+			"exchanged_at": exchangedAt,
+			"handled_at":   exchangedAt,
 		}).InsertAndGetId()
 		if err != nil {
 			return nil, err
 		}
-		balance, err := changeStarBalanceWithFloor(ctx, tx, in.MemberId, -cost, consts.TaskLedgerRewardExchange,
-			commoni18n.Tf(ctx, "redeem reward", reward["name"].String()), utils.Uint64String(uint64(exchangeId)), 0)
+		redeemTitle := commoni18n.Tf(ctx, "redeem reward", reward["name"].String())
+		exchangeRef := utils.Uint64String(uint64(exchangeId))
+		balance, err := changeStarBalanceWithFloor(ctx, tx, in.MemberId, -cost, consts.TaskLedgerRewardExchange, redeemTitle, exchangeRef, 0)
 		if err != nil {
 			return nil, err
 		}
 		if err = s.notifyCircleManagers(ctx, tx, reward["circle_id"].Uint64(),
-			commoni18n.T(ctx, "reward redemption notice"),
-			commoni18n.Tf(ctx, "member requested redemption", reward["name"].String()),
-			consts.TaskNotifyRewardExchanged, utils.Uint64String(uint64(exchangeId))); err != nil {
+			commoni18n.T(ctx, "reward redemption notice"), redeemTitle, consts.TaskNotifyRewardExchanged, exchangeRef); err != nil {
 			return nil, err
 		}
 		return &v1.RewardRedeemOutput{ExchangeId: uint64(exchangeId), StarBalance: balance}, nil
@@ -449,7 +452,7 @@ func (s *sTask) ListExchanges(ctx context.Context, in v1.ExchangeListReq) (*v1.E
 	return &v1.ExchangeListOutput{List: items, HasMore: hasMore, NextOffset: nextOffset}, nil
 }
 
-// HandleExchange 处理兑换兑现状态，撤销时回滚星星。
+// HandleExchange 兼容处理历史待兑现记录，撤销时退回星星。
 func (s *sTask) HandleExchange(ctx context.Context, in v1.ExchangeHandleReq) (*v1.ExchangeHandleOutput, error) {
 	userId, err := currentUserId(ctx)
 	if err != nil {
@@ -480,9 +483,18 @@ func (s *sTask) HandleExchange(ctx context.Context, in v1.ExchangeHandleReq) (*v
 			}
 			return gerror.NewCode(gcode.CodeNotAuthorized, "circle manager role required")
 		}
-		if _, err = tx.Model(consts.TaskRewardExchangeTable).Ctx(ctx).Where("id", in.ExchangeId).
-			Data(map[string]any{"status": in.Status, "handled_at": utils.NowUnix()}).Update(); err != nil {
+		result, err := tx.Model(consts.TaskRewardExchangeTable).Ctx(ctx).
+			Where("id", in.ExchangeId).Where("status", consts.TaskExchangePending).
+			Data(map[string]any{"status": in.Status, "handled_at": utils.NowUnix()}).Update()
+		if err != nil {
 			return err
+		}
+		rows, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if rows == 0 {
+			return gerror.NewCode(gcode.CodeInvalidParameter, "exchange is already handled")
 		}
 		if in.Status == consts.TaskExchangeCancelled {
 			if _, err = changeStarBalance(ctx, tx, exchange["member_id"].Uint64(),
@@ -509,12 +521,12 @@ func (s *sTask) memberCanRedeemInTx(ctx context.Context, tx gdb.TX, rewardId, me
 func (s *sTask) checkRewardCooldownInTx(ctx context.Context, tx gdb.TX, reward gdb.Record, memberId uint64) error {
 	last, err := tx.Model(consts.TaskRewardExchangeTable).Ctx(ctx).
 		Where("reward_id", reward["id"]).Where("member_id", memberId).
-		Where("status", consts.TaskExchangeRedeemed).
-		OrderDesc("exchanged_at").One()
+		WhereIn("status", []string{consts.TaskExchangeRedeemed, consts.TaskExchangePending}).
+		Value("MAX(exchanged_at)")
 	if err != nil {
 		return err
 	}
-	if last.IsEmpty() {
+	if last.IsNil() {
 		return nil
 	}
 	cooldownSeconds, onceOnly := rewardCooldownSeconds(reward)
@@ -524,7 +536,7 @@ func (s *sTask) checkRewardCooldownInTx(ctx context.Context, tx gdb.TX, reward g
 	if cooldownSeconds <= 0 {
 		return nil
 	}
-	if utils.NowUnix() < utils.ParseDBTimeSec(last["exchanged_at"])+int64(cooldownSeconds) {
+	if utils.NowUnix() < utils.ParseDBTimeSec(last)+int64(cooldownSeconds) {
 		return gerror.NewCode(gcode.CodeInvalidParameter, "reward is in cooldown period")
 	}
 	return nil
