@@ -12,6 +12,8 @@ import (
 
 type (
 	ITask interface {
+		// GetAccount 按登录账号编号查询账号资料。
+		GetAccount(ctx context.Context) (*v1.AccountGetRes, error)
 		// UpdateAccount 更新当前登录用户的昵称、头像和虚拟形象，未传字段保留原值。
 		UpdateAccount(ctx context.Context, in v1.AccountUpdateReq) (*v1.AccountUpdateOutput, error)
 		// DeleteAccount 注销当前账号并清空全部资料。

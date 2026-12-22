@@ -76,6 +76,9 @@ const (
 
 // task 业务枚举常量。
 const (
+	// TaskAccountStatusActive 表示账号状态正常。
+	TaskAccountStatusActive = 1
+
 	// TaskAccountGuest 表示游客账号。
 	TaskAccountGuest = "guest"
 	// TaskAccountGoogle 表示 Google 授权账号。

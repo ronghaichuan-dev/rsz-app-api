@@ -15,8 +15,7 @@ import (
 	"rslytics-app-api/internal/middleware"
 )
 
-// TestTaskRoutesRegistered 验证任务和奖励的全部路由均已注册，
-// 包括管理员删除任务与编辑奖励。
+// TestTaskRoutesRegistered 验证任务、奖励、账号和设备的关键接口均已注册。
 func TestTaskRoutesRegistered(t *testing.T) {
 	s := g.Server(guid.S())
 	s.SetPort(0)
@@ -30,6 +29,7 @@ func TestTaskRoutesRegistered(t *testing.T) {
 		registered[strings.ToUpper(route.Method)+" "+route.Route] = true
 	}
 	want := []string{
+		"GET /v1/account",
 		"POST /v1/tasks",
 		"GET /v1/tasks/{taskId}",
 		"PUT /v1/tasks/{taskId}",

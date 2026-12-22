@@ -2,6 +2,19 @@ package v1
 
 import "github.com/gogf/gf/v2/frame/g"
 
+// AccountGetReq 是获取当前登录账号资料的请求。
+type AccountGetReq struct {
+	g.Meta `path:"/account" method:"get" tags:"任务积分账号" summary:"获取当前登录账号资料"`
+}
+
+// AccountGetRes 是当前登录账号的资料。
+type AccountGetRes struct {
+	UserId      uint64 `json:"userId" dc:"账号编号"`
+	DisplayName string `json:"displayName" dc:"展示昵称"`
+	AvatarUrl   string `json:"avatarUrl" dc:"头像地址"`
+	AvatarStyle string `json:"avatarStyle" dc:"虚拟形象样式"`
+}
+
 // AccountUpdateReq 是更新当前登录用户信息的请求。
 // 字段均为可选：不传保留原值，传值更新；传空串可清空头像/虚拟形象。
 type AccountUpdateReq struct {

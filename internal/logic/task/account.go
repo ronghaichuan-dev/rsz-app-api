@@ -13,6 +13,27 @@ import (
 	"rslytics-app-api/internal/utils"
 )
 
+// GetAccount 按登录账号编号查询账号资料。
+func (s *sTask) GetAccount(ctx context.Context) (*v1.AccountGetRes, error) {
+	userId, err := currentUserId(ctx)
+	if err != nil {
+		return nil, err
+	}
+	account, err := activeAccountModel(ctx, userId).Fields("id,display_name,avatar_url,avatar_style").One()
+	if err != nil {
+		return nil, err
+	}
+	if account.IsEmpty() {
+		return nil, gerror.NewCode(gcode.CodeNotFound, "account not found")
+	}
+	return &v1.AccountGetRes{
+		UserId:      account["id"].Uint64(),
+		DisplayName: account["display_name"].String(),
+		AvatarUrl:   account["avatar_url"].String(),
+		AvatarStyle: account["avatar_style"].String(),
+	}, nil
+}
+
 // UpdateAccount 更新当前登录用户的昵称、头像和虚拟形象。
 // 只更新显式传入的字段，不传的字段保留原值；传空串可清空头像或虚拟形象。
 func (s *sTask) UpdateAccount(ctx context.Context, in v1.AccountUpdateReq) (*v1.AccountUpdateOutput, error) {
@@ -25,9 +46,7 @@ func (s *sTask) UpdateAccount(ctx context.Context, in v1.AccountUpdateReq) (*v1.
 		return nil, err
 	}
 	data["updated_at"] = utils.NowUnix()
-	result, err := utils.TaskDB(ctx).Model(consts.TaskAccountTable).Ctx(ctx).
-		Where("id", userId).Where("status", 1).Where("deleted_at", 0).
-		Data(data).Update()
+	result, err := activeAccountModel(ctx, userId).Data(data).Update()
 	if err != nil {
 		return nil, err
 	}
@@ -38,8 +57,7 @@ func (s *sTask) UpdateAccount(ctx context.Context, in v1.AccountUpdateReq) (*v1.
 	if rows == 0 {
 		return nil, gerror.NewCode(gcode.CodeNotFound, "account not found")
 	}
-	account, err := utils.TaskDB(ctx).Model(consts.TaskAccountTable).Ctx(ctx).
-		Where("id", userId).Where("status", 1).Where("deleted_at", 0).One()
+	account, err := activeAccountModel(ctx, userId).One()
 	if err != nil {
 		return nil, err
 	}
@@ -54,6 +72,12 @@ func (s *sTask) UpdateAccount(ctx context.Context, in v1.AccountUpdateReq) (*v1.
 		AccountType: account["account_type"].String(),
 		UpdatedAt:   account["updated_at"].Int64(),
 	}, nil
+}
+
+// activeAccountModel 按主键定位状态正常且未注销的账号。
+func activeAccountModel(ctx context.Context, userId uint64) *gdb.Model {
+	return utils.TaskDB(ctx).Model(consts.TaskAccountTable).Ctx(ctx).
+		Where("id", userId).Where("status", consts.TaskAccountStatusActive).Where("deleted_at", 0)
 }
 
 // buildAccountUpdateData 只收集显式传入的字段，供部分更新使用。

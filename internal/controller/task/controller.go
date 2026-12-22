@@ -245,6 +245,11 @@ func (c *Controller) ResetTask(ctx context.Context, req *v1.TaskResetReq) (*v1.T
 	return service.Task().ResetTask(ctx, *req)
 }
 
+// GetAccount 处理获取当前登录账号资料的请求。
+func (c *Controller) GetAccount(ctx context.Context, _ *v1.AccountGetReq) (*v1.AccountGetRes, error) {
+	return service.Task().GetAccount(ctx)
+}
+
 // UpdateAccount 处理更新当前登录用户信息请求。
 func (c *Controller) UpdateAccount(ctx context.Context, req *v1.AccountUpdateReq) (*v1.AccountUpdateOutput, error) {
 	return service.Task().UpdateAccount(ctx, *req)
