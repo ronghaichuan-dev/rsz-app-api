@@ -26,7 +26,8 @@ func dueTaskPenalties(occurrences *gdb.Model, now int64) *gdb.Model {
 		WhereGT("d.penalty_stars", 0).
 		WhereGT("d.deadline_at", 0).
 		WhereLTE("d.deadline_at", now).
-		Where("d.deadline_at + 86400 * GREATEST(DATEDIFF(o.due_date, COALESCE(d.start_date, "+firstDate+")), 0) <= ?", now)
+		Where("d.deadline_at + IF(d.repeat_rule = ?, 0, 86400 * GREATEST(DATEDIFF(o.due_date, COALESCE(d.start_date, "+firstDate+")), 0)) <= ?",
+			consts.TaskRepeatRuleNone, now)
 }
 
 // ApplyTaskPenalties 每分钟分批处理超时未完成的任务实例，重复扫描时每个实例只扣一次。

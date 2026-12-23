@@ -106,15 +106,8 @@ func (s *sTask) CreateTask(ctx context.Context, in v1.TaskCreateReq) (*v1.TaskCr
 		for _, date := range dates {
 			remindAt := reminderAtForOccurrence(reminder, date, firstDate, in.DeadlineAt)
 			for _, memberId := range in.MemberIds {
-				if _, err = tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).Data(map[string]any{
-					"task_id":     taskId,
-					"member_id":   memberId,
-					"due_date":    date,
-					"status":      consts.TaskOccurrencePending,
-					"version":     1,
-					"remind_at":   remindAt,
-					"remind_sent": 0,
-				}).Insert(); err != nil {
+				data := newTaskOccurrence(uint64(taskId), memberId, date, remindAt)
+				if _, err = tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).Data(data).Insert(); err != nil {
 					return err
 				}
 			}
@@ -184,14 +177,14 @@ func requirePhotoInt(value bool) int {
 	return 0
 }
 
-// UpdateTask 更新任务配置并重建成员分配。
+// UpdateTask 在同一事务中更新任务配置、成员分配和待完成实例。
 func (s *sTask) UpdateTask(ctx context.Context, in v1.TaskUpdateReq) (*v1.TaskUpdateOutput, error) {
 	userId, err := currentUserId(ctx)
 	if err != nil {
 		return nil, err
 	}
 	task, err := utils.TaskDB(ctx).Model(consts.TaskDefinitionTable).Ctx(ctx).
-		Where("id", in.TaskId).Where("status", 1).Where("deleted_at", 0).One()
+		Where("id", in.TaskId).Where("status", 1).Where("deleted_at", 0).Fields("circle_id").One()
 	if err != nil {
 		return nil, err
 	}
@@ -210,21 +203,38 @@ func (s *sTask) UpdateTask(ctx context.Context, in v1.TaskUpdateReq) (*v1.TaskUp
 	if err = validateTaskTimeLimit(in.TimeLimit, in.TimeLimitTime, in.DeadlineAt); err != nil {
 		return nil, err
 	}
-	// 不传 reminderConfig 保留原配置，传空串清除，传 JSON 字符串更新。
-	reminderRaw, reminderChanged := effectiveReminderConfig(task["reminder_config"].String(), in.ReminderConfig)
-	reminder, reminderErr := parseReminderConfig(reminderRaw)
-	if reminderErr != nil {
-		glog.Warningf(ctx, "ignore invalid reminderConfig on task update: %v", reminderErr)
-		reminder = nil
-	}
 	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		// 在同一把任务定义锁下读取旧配置并重排实例，串行处理同一任务的编辑。
+		task, err := tx.Model(consts.TaskDefinitionTable).Ctx(ctx).
+			Where("id", in.TaskId).Where("status", 1).Where("deleted_at", 0).
+			Fields("circle_id,start_date,end_date,repeat_rule,repeat_config,repeat_end_count,reminder_config").LockUpdate().One()
+		if err != nil {
+			return err
+		}
+		if task.IsEmpty() {
+			return gerror.NewCode(gcode.CodeNotFound, "task not found")
+		}
+		reminderRaw, reminderChanged := effectiveReminderConfig(task["reminder_config"].String(), in.ReminderConfig)
+		reminder, reminderErr := parseReminderConfig(reminderRaw)
+		if reminderErr != nil {
+			glog.Warningf(ctx, "ignore invalid reminderConfig on task update: %v", reminderErr)
+			reminder = nil
+		}
+		if in.RepeatRule == "" {
+			in.RepeatRule = task["repeat_rule"].String()
+			if in.RepeatConfig == "" && in.RepeatEndCount == 0 {
+				in.RepeatConfig = task["repeat_config"].String()
+				in.RepeatEndCount = task["repeat_end_count"].Int()
+			}
+		}
+		repeatRule := utils.DefaultString(in.RepeatRule, consts.TaskRepeatRuleNone)
 		definitionData := map[string]any{
 			"title":            in.Title,
 			"notes":            in.Notes,
 			"icon":             in.Icon,
 			"tag_id":           in.TagId,
 			"reward_stars":     in.RewardStars,
-			"repeat_rule":      utils.DefaultString(in.RepeatRule, consts.TaskRepeatRuleNone),
+			"repeat_rule":      repeatRule,
 			"repeat_config":    in.RepeatConfig,
 			"repeat_end_count": in.RepeatEndCount,
 			"penalty_stars":    in.PenaltyStars,
@@ -246,14 +256,32 @@ func (s *sTask) UpdateTask(ctx context.Context, in v1.TaskUpdateReq) (*v1.TaskUp
 		if _, err := tx.Model(consts.TaskDefinitionTable).Ctx(ctx).Where("id", in.TaskId).Data(definitionData).Update(); err != nil {
 			return err
 		}
-		if _, err := tx.Model(consts.TaskAssignmentTable).Ctx(ctx).Where("task_id", in.TaskId).Delete(); err != nil {
-			return err
+		if in.MemberIds != nil {
+			if len(in.MemberIds) > 0 {
+				count, err := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
+					WhereIn("id", in.MemberIds).Where("circle_id", task["circle_id"].Uint64()).Where("status", 1).Count()
+				if err != nil {
+					return err
+				}
+				if count != len(in.MemberIds) {
+					return gerror.NewCode(gcode.CodeInvalidParameter, "member not found in circle")
+				}
+			}
+			if _, err := tx.Model(consts.TaskAssignmentTable).Ctx(ctx).Where("task_id", in.TaskId).Delete(); err != nil {
+				return err
+			}
+			for _, memberId := range in.MemberIds {
+				if _, err := tx.Model(consts.TaskAssignmentTable).Ctx(ctx).Data(map[string]any{
+					"task_id":   in.TaskId,
+					"member_id": memberId,
+				}).Insert(); err != nil {
+					return err
+				}
+			}
 		}
-		for _, memberId := range in.MemberIds {
-			if _, err := tx.Model(consts.TaskAssignmentTable).Ctx(ctx).Data(map[string]any{
-				"task_id":   in.TaskId,
-				"member_id": memberId,
-			}).Insert(); err != nil {
+		if in.StartDate != nil || in.EndDate != nil || repeatRule != task["repeat_rule"].String() ||
+			in.RepeatConfig != task["repeat_config"].String() || in.RepeatEndCount != task["repeat_end_count"].Int() {
+			if err := syncTaskSchedule(ctx, tx, in, task, repeatRule); err != nil {
 				return err
 			}
 		}
@@ -680,23 +708,29 @@ func (s *sTask) CancelTask(ctx context.Context, in v1.TaskCancelReq) (*v1.TaskCa
 func expandTaskDates(repeatRule, repeatConfig, startDate, endDate string, repeatEndCount int) ([]string, error) {
 	start := utils.NowUTC().Truncate(24 * time.Hour)
 	if strings.TrimSpace(startDate) != "" {
-		parsed, err := time.ParseInLocation(consts.DateLayout, strings.TrimSpace(startDate), time.Local)
+		parsed, err := time.Parse(consts.DateLayout, strings.TrimSpace(startDate))
 		if err != nil {
 			return nil, gerror.NewCode(gcode.CodeInvalidParameter, "invalid startDate")
 		}
 		start = parsed
 	}
+	rule := utils.DefaultString(repeatRule, consts.TaskRepeatRuleNone)
 	limitDate := start.AddDate(0, 0, maxTaskOccurrenceDays-1)
 	if strings.TrimSpace(endDate) != "" {
-		parsed, err := time.ParseInLocation(consts.DateLayout, strings.TrimSpace(endDate), time.Local)
+		parsed, err := time.Parse(consts.DateLayout, strings.TrimSpace(endDate))
 		if err != nil {
 			return nil, gerror.NewCode(gcode.CodeInvalidParameter, "invalid endDate")
+		}
+		if rule == consts.TaskRepeatRuleNone {
+			return []string{parsed.Format(consts.DateLayout)}, nil
 		}
 		if parsed.Before(limitDate) {
 			limitDate = parsed
 		}
 	}
-	rule := utils.DefaultString(repeatRule, consts.TaskRepeatRuleNone)
+	if rule == consts.TaskRepeatRuleNone {
+		return []string{start.Format(consts.DateLayout)}, nil
+	}
 	interval := 0
 	weekdays := map[int]bool{}
 	if rule == consts.TaskRepeatRuleCustom || rule == consts.TaskRepeatRuleWeek {
@@ -718,8 +752,6 @@ func expandTaskDates(repeatRule, repeatConfig, startDate, endDate string, repeat
 	for day := start; !day.After(limitDate); day = day.AddDate(0, 0, 1) {
 		include := false
 		switch rule {
-		case consts.TaskRepeatRuleNone:
-			include = day.Equal(start)
 		case consts.TaskRepeatRuleDay:
 			include = true
 		case consts.TaskRepeatRuleWeek:

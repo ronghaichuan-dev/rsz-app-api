@@ -140,7 +140,7 @@ type (
 		GetTaskDetail(ctx context.Context, in v1.TaskDetailReq) (*v1.TaskDetailOutput, error)
 		// CreateTask 创建任务并按重复规则展开实例。
 		CreateTask(ctx context.Context, in v1.TaskCreateReq) (*v1.TaskCreateOutput, error)
-		// UpdateTask 更新任务配置并重建成员分配。
+		// UpdateTask 在同一事务中更新任务配置、成员分配和待完成实例。
 		UpdateTask(ctx context.Context, in v1.TaskUpdateReq) (*v1.TaskUpdateOutput, error)
 		// DeleteTask 管理员删除任务：软删任务定义，实例与星星流水保留作为历史账目。
 		// 列表、详情、完成/取消/重置、惩罚与到期提醒均按 status=1 过滤，删除后不再可操作。

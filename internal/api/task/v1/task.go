@@ -22,7 +22,7 @@ type TaskCreateReq struct {
 	DeadlineAt     int64    `json:"deadlineAt" v:"between:0,9999999999#deadlineAt must be Unix seconds" dc:"任务截止绝对时间Unix秒，timeLimit=custom时必传"`
 	ReminderConfig string   `json:"reminderConfig" dc:"提醒配置，JSON 字符串（对象先 JSON.stringify），无提醒传空串 \"\"。\n\n字段：\n- preset: same_day | days_before_start | on_deadline | minutes_before_deadline | custom\n- amount: days_before_start/custom=提前天数(0/1/3/7)；minutes_before_deadline=提前分钟数(5/15/30/60)；其余预设为 0\n- timeOfDay: \"HH:mm\"，仅 custom 传，用于回显滚轮时间点\n- remindAt: 10 位 Unix 秒绝对提醒时间，前端按手机本地时区计算，必须大于当前时间\n\n场景：\n- 无 Time limit (timeLimit=all_day)：same_day(0)=That day 09:00；days_before_start(1/3/7)=提前 1/3 天、1 周，时间 09:00\n- 有 Time limit (如 timeLimitTime=12:00)：on_deadline=On time(12:00)；minutes_before_deadline(5/15/30/60)=提前 5/15/30 分钟、1 小时\n- custom：滚轮选偏移天数 + timeOfDay，换算得到 remindAt\n\n校验：remindAt <= now 时提示 \"The reminder time has expired.\" 并禁止保存；timeLimit 从 custom 改回 all_day 时须清空提醒或改用 days_before_start；重复任务按每个 occurrence 计算。\n\nJSON 对象示例（前端先 JSON.stringify，再作为 reminderConfig 字符串传入）：\n\n    {\"preset\":\"minutes_before_deadline\",\"amount\":15,\"remindAt\":1767488700}\n    {\"preset\":\"days_before_start\",\"amount\":1,\"remindAt\":1778754000}\n    {\"preset\":\"custom\",\"amount\":2,\"timeOfDay\":\"09:00\",\"remindAt\":1778840400}"`
 	StartDate      string   `json:"startDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"开始日期，yyyy-MM-dd"`
-	EndDate        string   `json:"endDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期，yyyy-MM-dd"`
+	EndDate        string   `json:"endDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期，yyyy-MM-dd，不重复任务使用该日期作为完成日期"`
 	RequirePhoto   bool     `json:"requirePhoto" dc:"是否需要照片凭证"`
 }
 
@@ -47,12 +47,12 @@ type TaskUpdateReq struct {
 	DeadlineAt     int64    `json:"deadlineAt" v:"between:0,9999999999#deadlineAt must be Unix seconds" dc:"任务截止绝对时间Unix秒，timeLimit=custom时必传"`
 	ReminderConfig *string  `json:"reminderConfig" dc:"提醒配置，格式同创建接口。不传=保留原提醒；传空串=清除提醒；传 JSON 字符串=更新提醒。\n\n字段：preset=same_day(当天09:00)|days_before_start(开始前N天09:00，N取0-30，快捷项0/1/3/7)|on_deadline(截止准点)|minutes_before_deadline(截止前N分钟，快捷项5/15/30/60)|custom(自定义偏移天数0-30 + timeOfDay的HH:mm)；amount=偏移天数或分钟数；remindAt=10位Unix秒绝对提醒时间(首个实例，重复任务按日历日差平移)。\n\n示例：\n\n    {\"preset\":\"minutes_before_deadline\",\"amount\":15,\"remindAt\":1767488700}\n    {\"preset\":\"custom\",\"amount\":2,\"timeOfDay\":\"09:00\",\"remindAt\":1778840400}"`
 	RequirePhoto   bool     `json:"requirePhoto" dc:"是否需要照片凭证"`
-	MemberIds      []uint64 `json:"memberIds" dc:"指派成员编号列表"`
+	MemberIds      []uint64 `json:"memberIds" dc:"指派成员编号列表，省略保留原分配"`
 	RepeatRule     string   `json:"repeatRule" v:"in:none,day,week,month,year,custom" dc:"重复规则：none=不重复、day=每天、week=每周、month=每月、year=每年、custom=自定义"`
 	RepeatConfig   string   `json:"repeatConfig" dc:"重复配置，JSON格式"`
 	RepeatEndCount int      `json:"repeatEndCount" v:"min:0|max:365" dc:"重复按次数结束，0表示仅按结束日期"`
 	StartDate      *string  `json:"startDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"开始日期，省略保留原值，空串清除"`
-	EndDate        *string  `json:"endDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期，省略保留原值，空串清除"`
+	EndDate        *string  `json:"endDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期，省略保留原值，空串清除。不重复任务使用该日期作为完成日期"`
 }
 
 // TaskUpdateOutput 是更新任务业务输出。
