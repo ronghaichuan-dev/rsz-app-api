@@ -75,15 +75,15 @@ var Main = gcmd.Command{
 		s.SetSwaggerUITemplate(swaggerUITemplate)
 		// 本地上传模式下挂载图片静态目录，使 urlPrefix 指向的地址可直接访问。
 		registerLocalUploadStatic(ctx, s)
-		// 限时任务惩罚定时任务：每分钟扫描超时未完成的任务并扣惩罚星。惩罚逻辑取消
+		// 限时任务惩罚定时任务：每分钟扫描超时未完成的任务并扣惩罚星。
 		// AddSingleton 保证单进程只有一个实例；多实例部署由数据库 CAS 保证幂等。
-		//if _, err := gcron.AddSingleton(ctx, "0 * * * * *", func(cronCtx context.Context) {
-		//	if err := service.Task().ApplyTaskPenalties(cronCtx); err != nil {
-		//		glog.Warningf(cronCtx, "task penalty cron failed: %v", err)
-		//	}
-		//}, "task-penalty"); err != nil {
-		//	return err
-		//}
+		if _, err := gcron.AddSingleton(ctx, "0 * * * * *", func(cronCtx context.Context) {
+			if err := service.Task().ApplyTaskPenalties(cronCtx); err != nil {
+				glog.Warningf(cronCtx, "task penalty cron failed: %v", err)
+			}
+		}, "task-penalty"); err != nil {
+			return err
+		}
 		// 任务即将过期提醒：每分钟扫描截止前 1 小时内的待完成任务并通知管理员。
 		if _, err := gcron.AddSingleton(ctx, "0 * * * * *", func(cronCtx context.Context) {
 			if err := service.Task().NotifyDueSoonTasks(cronCtx); err != nil {

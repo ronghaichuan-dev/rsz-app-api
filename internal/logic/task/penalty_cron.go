@@ -11,43 +11,61 @@ import (
 	"rslytics-app-api/internal/utils"
 )
 
-// ApplyTaskPenalties 扫描所有超时未完成且未扣惩罚的任务实例，原子扣星并写流水。
-// 由 server 层的 cron 每分钟调用；可安全重复执行，每条 occurrence 用 CAS 保证只扣一次。
-func (s *sTask) ApplyTaskPenalties(ctx context.Context) error {
-	now := utils.NowUnix()
-	// 截止时间已存为绝对秒级时间戳，直接用 SQL 比较，不再依赖时区换算。
-	records, err := utils.TaskDB(ctx).Model(consts.TaskOccurrenceTable+" o").Ctx(ctx).
-		LeftJoin(consts.TaskDefinitionTable+" d", "d.id = o.task_id").
-		Fields("o.id AS occurrence_id,o.member_id,d.penalty_stars").
+// dueTaskPenalties 筛选截止时间已到、待完成且尚未执行扣星的实例。
+func dueTaskPenalties(occurrences *gdb.Model, now int64) *gdb.Model {
+	// 重复实例每晚一天就将截止时间平移 86400 秒，旧任务以成员首个实例的日期为基准。
+	firstDate := "(SELECT MIN(first_o.due_date) FROM " + consts.TaskOccurrenceTable + " first_o " +
+		"WHERE first_o.task_id = o.task_id AND first_o.member_id = o.member_id)"
+	return occurrences.InnerJoin(consts.TaskDefinitionTable+" d", "d.id = o.task_id").
 		Where("o.status", consts.TaskOccurrencePending).
 		Where("o.penalty_applied", 0).
 		Where("d.status", 1).
+		Where("d.deleted_at", 0).
 		Where("d.time_limit", consts.TaskTimeLimitCustomMode).
 		Where("d.penalty_enabled", 1).
 		WhereGT("d.penalty_stars", 0).
 		WhereGT("d.deadline_at", 0).
 		WhereLTE("d.deadline_at", now).
-		Limit(500).All()
+		Where("d.deadline_at + 86400 * GREATEST(DATEDIFF(o.due_date, COALESCE(d.start_date, "+firstDate+")), 0) <= ?", now)
+}
+
+// ApplyTaskPenalties 每分钟分批处理超时未完成的任务实例，重复扫描时每个实例只扣一次。
+func (s *sTask) ApplyTaskPenalties(ctx context.Context) error {
+	now := utils.NowUnix()
+	occurrences := utils.TaskDB(ctx).Model(consts.TaskOccurrenceTable + " o").Ctx(ctx)
+	records, err := dueTaskPenalties(occurrences, now).Fields("o.id,o.task_id").Limit(500).All()
 	if err != nil {
 		return err
 	}
 	for _, record := range records {
-		if err = applyPenaltyOnce(ctx, record["occurrence_id"].Uint64(), record["member_id"].Uint64(), record["penalty_stars"].Int()); err != nil {
-			glog.Warningf(ctx, "apply penalty failed for occurrence %d: %v", record["occurrence_id"].Uint64(), err)
+		occurrenceId := record["id"].Uint64()
+		if err = applyPenaltyOnce(ctx, occurrenceId, record["task_id"].Uint64(), now); err != nil {
+			glog.Warningf(ctx, "apply penalty failed for occurrence %d: %v", occurrenceId, err)
 		}
 	}
 	return nil
 }
 
-// applyPenaltyOnce 用 CAS 标记惩罚已扣，并在同一事务里扣星写流水。
-func applyPenaltyOnce(ctx context.Context, occurrenceId, memberId uint64, stars int) error {
-	if stars <= 0 {
-		return nil
-	}
+// applyPenaltyOnce 在事务中重新核对扣星规则，原子标记实例、扣减余额并写流水。
+func applyPenaltyOnce(ctx context.Context, occurrenceId, taskId uint64, now int64) error {
 	return utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		// 按编辑任务的顺序先锁任务定义，确保按当前截止时间、开关和星星数扣星。
+		definition, err := tx.Model(consts.TaskDefinitionTable).Ctx(ctx).
+			Fields("id").Where("id", taskId).LockShared().One()
+		if err != nil || definition.IsEmpty() {
+			return err
+		}
+		occurrences := tx.Model(consts.TaskOccurrenceTable + " o").Ctx(ctx)
+		occurrence, err := dueTaskPenalties(occurrences, now).
+			Fields("o.member_id,o.version,d.penalty_stars").
+			Where("o.id", occurrenceId).Where("o.task_id", taskId).One()
+		if err != nil || occurrence.IsEmpty() {
+			return err
+		}
 		result, err := tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).
 			Where("id", occurrenceId).
 			Where("status", consts.TaskOccurrencePending).
+			Where("version", occurrence["version"].Int()).
 			Where("penalty_applied", 0).
 			Data(map[string]any{"penalty_applied": 1, "penalty_applied_at": utils.NowUnix()}).Update()
 		if err != nil {
@@ -58,9 +76,9 @@ func applyPenaltyOnce(ctx context.Context, occurrenceId, memberId uint64, stars 
 			return err
 		}
 		if affected == 0 {
-			return nil // 已被其他实例扣过，幂等跳过
+			return nil // 实例状态已被其他事务处理，下一轮重新扫描。
 		}
-		_, err = changeStarBalance(ctx, tx, memberId, -stars, consts.TaskLedgerTaskPenalty,
+		_, err = changeStarBalance(ctx, tx, occurrence["member_id"].Uint64(), -occurrence["penalty_stars"].Int(), consts.TaskLedgerTaskPenalty,
 			commoni18n.T(ctx, "task penalty"), utils.Uint64String(occurrenceId))
 		return err
 	})

@@ -149,7 +149,7 @@ type (
 		ListTasks(ctx context.Context, in v1.TaskListReq) (*v1.TaskListOutput, error)
 		// CompleteTask 完成任务，在事务内写完成记录并增加星星。
 		CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.TaskCompleteOutput, error)
-		// CancelTask 取消任务完成，在事务内写取消记录并回滚星星。
+		// CancelTask 撤销任务完成，在同一事务内恢复待完成、记录撤销并冲正星星。
 		CancelTask(ctx context.Context, in v1.TaskCancelReq) (*v1.TaskCancelOutput, error)
 		// ResetTask 管理员重置任务：把已完成/已取消的 occurrence 恢复为 pending，
 		// 退还当初发放的完成奖励星星，清理完成/取消审计记录，并通知被分配成员。

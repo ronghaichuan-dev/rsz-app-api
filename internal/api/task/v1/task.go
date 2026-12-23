@@ -51,8 +51,8 @@ type TaskUpdateReq struct {
 	RepeatRule     string   `json:"repeatRule" v:"in:none,day,week,month,year,custom" dc:"重复规则：none=不重复、day=每天、week=每周、month=每月、year=每年、custom=自定义"`
 	RepeatConfig   string   `json:"repeatConfig" dc:"重复配置，JSON格式"`
 	RepeatEndCount int      `json:"repeatEndCount" v:"min:0|max:365" dc:"重复按次数结束，0表示仅按结束日期"`
-	StartDate      string   `json:"startDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"开始日期"`
-	EndDate        string   `json:"endDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期"`
+	StartDate      *string  `json:"startDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"开始日期，省略保留原值，空串清除"`
+	EndDate        *string  `json:"endDate" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期，省略保留原值，空串清除"`
 }
 
 // TaskUpdateOutput 是更新任务业务输出。

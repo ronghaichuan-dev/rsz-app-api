@@ -23,7 +23,8 @@ func (s *sTask) ResetTask(ctx context.Context, in v1.TaskResetReq) (*v1.TaskRese
 	}
 	var out *v1.TaskResetOutput
 	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
-		occurrence, err := tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).Where("id", in.OccurrenceId).One()
+		occurrence, err := tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).
+			Fields("status,version,task_id,member_id").Where("id", in.OccurrenceId).One()
 		if err != nil {
 			return err
 		}
@@ -51,10 +52,11 @@ func (s *sTask) ResetTask(ctx context.Context, in v1.TaskResetReq) (*v1.TaskRese
 			return gerror.NewCode(gcode.CodeNotAuthorized, "circle manager role required")
 		}
 
-		// CAS：仅当状态仍是读取时的 finished 状态才重置，防止并发重复退星。
+		// 校验状态和版本，避免并发重置影响后一次完成。
+		version := occurrence["version"].Int()
 		result, err := tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).
-			Where("id", in.OccurrenceId).Where("status", status).
-			Data(map[string]any{"status": consts.TaskOccurrencePending, "penalty_applied": 0}).Update()
+			Where("id", in.OccurrenceId).Where("status", status).Where("version", version).
+			Data(map[string]any{"status": consts.TaskOccurrencePending, "version": version + 1, "penalty_applied": 0}).Update()
 		if err != nil {
 			return err
 		}

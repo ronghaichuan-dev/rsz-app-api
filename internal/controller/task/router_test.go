@@ -11,6 +11,7 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/util/guid"
 
+	v1 "rslytics-app-api/internal/api/task/v1"
 	commoni18n "rslytics-app-api/internal/common/i18n"
 	"rslytics-app-api/internal/middleware"
 )
@@ -45,6 +46,40 @@ func TestTaskRoutesRegistered(t *testing.T) {
 	for _, route := range want {
 		if !registered[route] {
 			t.Errorf("路由未注册: %s", route)
+		}
+	}
+}
+
+// TestTaskUpdateDateBinding 验证更新任务时省略日期、提交日期和显式清除日期的参数绑定。
+func TestTaskUpdateDateBinding(t *testing.T) {
+	s := g.Server(guid.S())
+	s.SetPort(0)
+	s.SetDumpRouterMap(false)
+	s.Use(middleware.TaskResponse)
+	s.Group("/v1").Bind(func(_ context.Context, req *v1.TaskUpdateReq) (*v1.TaskUpdateReq, error) {
+		return req, nil
+	})
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Shutdown()
+
+	for _, tc := range []struct {
+		body string
+		want string
+	}{
+		{`{"title":"测试"}`, `"endDate":null`},
+		{`{"title":"测试","endDate":"2026-12-27"}`, `"endDate":"2026-12-27"`},
+		{`{"title":"测试","endDate":""}`, `"endDate":""`},
+	} {
+		req := httptest.NewRequest(http.MethodPut, "/v1/tasks/83", strings.NewReader(tc.body))
+		req.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		s.ServeHTTP(recorder, req)
+		body := recorder.Body.String()
+		if recorder.Code != http.StatusOK || !strings.Contains(body, `"code":0`) ||
+			!strings.Contains(body, `"startDate":null`) || !strings.Contains(body, tc.want) {
+			t.Errorf("请求 %s，期望绑定 %s，实际响应 %s", tc.body, tc.want, body)
 		}
 	}
 }

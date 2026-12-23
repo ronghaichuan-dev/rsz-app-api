@@ -72,6 +72,8 @@ func (s *sTask) CreateTask(ctx context.Context, in v1.TaskCreateReq) (*v1.TaskCr
 			"repeat_rule":      utils.DefaultString(in.RepeatRule, consts.TaskRepeatRuleNone),
 			"repeat_config":    in.RepeatConfig,
 			"repeat_end_count": in.RepeatEndCount,
+			"start_date":       taskDefinitionDate(in.StartDate),
+			"end_date":         taskDefinitionDate(in.EndDate),
 			"time_limit":       utils.DefaultString(in.TimeLimit, consts.TaskTimeLimitAllDayMode),
 			"time_limit_time":  strings.TrimSpace(in.TimeLimitTime),
 			"deadline_at":      in.DeadlineAt,
@@ -143,6 +145,15 @@ func (s *sTask) CreateTask(ctx context.Context, in v1.TaskCreateReq) (*v1.TaskCr
 		return nil
 	})
 	return out, err
+}
+
+// taskDefinitionDate 将任务定义中未设置的日期保存为数据库 NULL。
+func taskDefinitionDate(value string) any {
+	date := strings.TrimSpace(value)
+	if date == "" {
+		return nil
+	}
+	return date
 }
 
 // penaltyEnabledInt 把惩罚开关转换为数据库的 0/1。
@@ -223,6 +234,12 @@ func (s *sTask) UpdateTask(ctx context.Context, in v1.TaskUpdateReq) (*v1.TaskUp
 			"deadline_at":      in.DeadlineAt,
 			"require_photo":    requirePhotoInt(in.RequirePhoto),
 		}
+		if in.StartDate != nil {
+			definitionData["start_date"] = taskDefinitionDate(*in.StartDate)
+		}
+		if in.EndDate != nil {
+			definitionData["end_date"] = taskDefinitionDate(*in.EndDate)
+		}
 		if reminderChanged {
 			definitionData["reminder_config"] = reminderRaw
 		}
@@ -250,9 +267,19 @@ func (s *sTask) UpdateTask(ctx context.Context, in v1.TaskUpdateReq) (*v1.TaskUp
 			if err != nil {
 				return err
 			}
+			firstDate := ""
+			if len(pending) > 0 && reminder != nil && reminder.Preset != consts.TaskReminderOnDeadline && reminder.Preset != consts.TaskReminderMinutesBeforeDeadline {
+				// 日历提醒以首个实际实例为基准，每周任务的首个执行日可能晚于配置的开始日。
+				first, err := tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).
+					Where("task_id", in.TaskId).Fields("MIN(due_date) AS first_date").One()
+				if err != nil {
+					return err
+				}
+				firstDate = first["first_date"].String()
+			}
 			now := utils.NowUnix()
 			for _, occurrence := range pending {
-				remindAt := reminderAtForOccurrence(reminder, occurrence["due_date"].String(), task["start_date"].String(), in.DeadlineAt)
+				remindAt := reminderAtForOccurrence(reminder, occurrence["due_date"].String(), firstDate, in.DeadlineAt)
 				remindSent := occurrence["remind_sent"].Int()
 				if remindAt > 0 && remindAt > now {
 					remindSent = 0 // 新的未来提醒需要重新发送
@@ -456,6 +483,7 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 	var out *v1.TaskCompleteOutput
 	err := utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		occurrence, err := tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).
+			Fields("status,version,task_id,member_id,penalty_applied").
 			Where("id", in.OccurrenceId).One()
 		if err != nil {
 			return err
@@ -463,7 +491,8 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 		if occurrence.IsEmpty() {
 			return gerror.NewCode(gcode.CodeNotFound, "task occurrence not found")
 		}
-		if occurrence["status"].String() != consts.TaskOccurrencePending {
+		status := occurrence["status"].String()
+		if status != consts.TaskOccurrencePending && status != consts.TaskOccurrenceCancelled {
 			return gerror.NewCode(gcode.CodeInvalidParameter, "task occurrence is not pending")
 		}
 		// 限时任务超时后已扣惩罚，按产品规则不可补做。
@@ -489,9 +518,10 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 		if err = validatePhotoAsset(ctx, in.PhotoAssetId, completeUserId, occurrence["member_id"].Uint64(), consts.TaskUploadUsageTaskPhoto); err != nil {
 			return err
 		}
+		version := occurrence["version"].Int()
 		result, err := tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).
-			Where("id", in.OccurrenceId).Where("status", consts.TaskOccurrencePending).
-			Data(map[string]any{"status": consts.TaskOccurrenceCompleted}).Update()
+			Where("id", in.OccurrenceId).Where("status", status).Where("version", version).Where("penalty_applied", 0).
+			Data(map[string]any{"status": consts.TaskOccurrenceCompleted, "version": version + 1}).Update()
 		if err != nil {
 			return err
 		}
@@ -501,6 +531,12 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 		}
 		if rows == 0 {
 			return gerror.NewCode(gcode.CodeInvalidParameter, "task occurrence already handled")
+		}
+		// 旧版撤销会保留原完成记录，首次重新完成时清除旧记录以释放唯一键。
+		if status == consts.TaskOccurrenceCancelled {
+			if _, err = tx.Model(consts.TaskCompletionTable).Ctx(ctx).Where("occurrence_id", in.OccurrenceId).Delete(); err != nil {
+				return err
+			}
 		}
 		memberId := occurrence["member_id"].Uint64()
 		if _, err = tx.Model(consts.TaskCompletionTable).Ctx(ctx).Data(map[string]any{
@@ -543,11 +579,12 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 	return out, err
 }
 
-// CancelTask 取消任务完成，在事务内写取消记录并回滚星星。
+// CancelTask 撤销任务完成，在同一事务内恢复待完成、记录撤销并冲正星星。
 func (s *sTask) CancelTask(ctx context.Context, in v1.TaskCancelReq) (*v1.TaskCancelOutput, error) {
 	var out *v1.TaskCancelOutput
 	err := utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		occurrence, err := tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).
+			Fields("status,version,task_id,member_id").
 			Where("id", in.OccurrenceId).One()
 		if err != nil {
 			return err
@@ -580,10 +617,11 @@ func (s *sTask) CancelTask(ctx context.Context, in v1.TaskCancelReq) (*v1.TaskCa
 		if definition.IsEmpty() {
 			return gerror.NewCode(gcode.CodeNotFound, "task definition not found")
 		}
-		// CAS 更新：仅当状态仍为 completed 时才取消，防止并发重复取消导致重复扣星。
+		// 校验状态和版本，避免并发撤销误扣后一次完成的星星。
+		version := occurrence["version"].Int()
 		cancelResult, err := tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).
-			Where("id", in.OccurrenceId).Where("status", consts.TaskOccurrenceCompleted).
-			Data(map[string]any{"status": consts.TaskOccurrenceCancelled}).Update()
+			Where("id", in.OccurrenceId).Where("status", consts.TaskOccurrenceCompleted).Where("version", version).
+			Data(map[string]any{"status": consts.TaskOccurrencePending, "version": version + 1}).Update()
 		if err != nil {
 			return err
 		}
@@ -594,13 +632,17 @@ func (s *sTask) CancelTask(ctx context.Context, in v1.TaskCancelReq) (*v1.TaskCa
 		if cancelRows == 0 {
 			return gerror.NewCode(gcode.CodeInvalidParameter, "task occurrence already handled")
 		}
+		if _, err = tx.Model(consts.TaskCompletionTable).Ctx(ctx).Where("occurrence_id", in.OccurrenceId).Delete(); err != nil {
+			return err
+		}
 		memberId := occurrence["member_id"].Uint64()
+		// 取消表按实例保存最近一次撤销，历次星星冲正保留在流水中。
 		if _, err = tx.Model(consts.TaskCancellationTable).Ctx(ctx).Data(map[string]any{
 			"occurrence_id": in.OccurrenceId,
 			"member_id":     memberId,
 			"reason":        in.Reason,
 			"cancelled_at":  utils.NowUnix(),
-		}).Insert(); err != nil {
+		}).OnConflict("occurrence_id").OnDuplicate("member_id", "reason", "cancelled_at").Save(); err != nil {
 			return err
 		}
 		reward := definition["reward_stars"].Int()

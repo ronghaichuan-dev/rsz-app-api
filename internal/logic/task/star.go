@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -157,7 +158,7 @@ func decodeLedgerCursor(cursor string) (int64, uint64, error) {
 
 // AdjustStars 手工调整星星余额并写流水，使用幂等键重放首次成功结果。
 func (s *sTask) AdjustStars(ctx context.Context, in v1.StarAdjustReq) (*v1.StarAdjustOutput, error) {
-	// direction 决定增减，amount 始终为正数。minus 时取负值并禁止扣成负数。
+	// 接口传入正数，按方向换算为写入流水的有符号变动值。
 	amount := in.Amount
 	if in.Direction == v1.StarAdjustDirectionMinus {
 		amount = -amount
@@ -165,7 +166,7 @@ func (s *sTask) AdjustStars(ctx context.Context, in v1.StarAdjustReq) (*v1.StarA
 	key := in.IdempotencyKey
 	in.IdempotencyKey = ""
 	return runTaskWrite(ctx, consts.TaskIdempotencyStarAdjust, key, in, func(ctx context.Context, tx gdb.TX) (*v1.StarAdjustOutput, error) {
-		balance, err := changeStarBalanceWithFloor(ctx, tx, in.MemberId, amount, consts.TaskLedgerAdjustment, in.Reason, "", 0)
+		balance, err := changeStarBalance(ctx, tx, in.MemberId, amount, consts.TaskLedgerAdjustment, in.Reason, "")
 		if err != nil {
 			return nil, err
 		}
@@ -208,15 +209,23 @@ func (s *sTask) GetStarRanking(ctx context.Context, in v1.StarRankingReq) (*v1.S
 	return &v1.StarRankingOutput{Total: int(total), List: items}, nil
 }
 
-// changeStarBalance 在事务内原子更新星星余额并写入流水，返回变动后余额。
-// 使用数据库行锁保证并发安全，避免 read-modify-write 导致的丢失更新。
-func changeStarBalance(ctx context.Context, tx gdb.TX, memberId uint64, amount int, changeType, title, referenceId string) (int, error) {
-	return changeStarBalanceWithFloor(ctx, tx, memberId, amount, changeType, title, referenceId, 0)
+// starBalanceFloor 返回变动后允许的最低余额，惩罚、冲正和加星允许使用有符号 INT 的负数范围。
+func starBalanceFloor(amount int, changeType string) int {
+	switch changeType {
+	case consts.TaskLedgerTaskCancel, consts.TaskLedgerTaskReset, consts.TaskLedgerTaskPenalty:
+		return math.MinInt32
+	case consts.TaskLedgerRewardExchange:
+		return 0
+	default:
+		if amount > 0 {
+			return math.MinInt32
+		}
+		return 0
+	}
 }
 
-// changeStarBalanceWithFloor 原子增减余额，minBalance 为允许的最低余额（用于兑换防超扣）。
-// 若扣减后余额低于 minBalance，返回 CodeInvalidParameter 且不产生任何变更。
-func changeStarBalanceWithFloor(ctx context.Context, tx gdb.TX, memberId uint64, amount int, changeType, title, referenceId string, minBalance int) (int, error) {
+// changeStarBalance 在事务内按变动类型原子更新余额并写入流水，返回变动后余额。
+func changeStarBalance(ctx context.Context, tx gdb.TX, memberId uint64, amount int, changeType, title, referenceId string) (int, error) {
 	if memberId == 0 {
 		return 0, gerror.NewCode(gcode.CodeInvalidParameter, "memberId is required")
 	}
@@ -229,9 +238,9 @@ func changeStarBalanceWithFloor(ctx context.Context, tx gdb.TX, memberId uint64,
 		return 0, err
 	}
 
-	// 2. 原子增减并带余额下限条件。 UPDATE ... WHERE balance+? >= minBalance 保证不超扣。
+	// 2. 原子增减并校验对应类型的余额下限。
 	updateSQL := fmt.Sprintf("UPDATE %s SET balance=balance+?, version=version+1 WHERE member_id=? AND balance+?>=?", consts.TaskStarBalanceTable)
-	result, err := tx.Exec(updateSQL, amount, memberId, amount, minBalance)
+	result, err := tx.Exec(updateSQL, amount, memberId, amount, starBalanceFloor(amount, changeType))
 	if err != nil {
 		return 0, err
 	}

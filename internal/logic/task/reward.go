@@ -383,8 +383,7 @@ func (s *sTask) RedeemReward(ctx context.Context, in v1.RewardRedeemReq) (*v1.Re
 		if err = s.checkRewardCooldownInTx(ctx, tx, reward, in.MemberId); err != nil {
 			return nil, err
 		}
-		// 余额校验交给 changeStarBalanceWithFloor 的原子条件更新，
-		// 避免"先读后扣"在并发下超扣。minBalance=0 保证不会扣成负数。
+		// changeStarBalance 在扣减时原子检查兑换余额下限，防止并发兑换透支。
 		exchangedAt := utils.NowUnix()
 		exchangeId, err := tx.Model(consts.TaskRewardExchangeTable).Ctx(ctx).Data(map[string]any{
 			"reward_id":    in.RewardId,
@@ -399,7 +398,7 @@ func (s *sTask) RedeemReward(ctx context.Context, in v1.RewardRedeemReq) (*v1.Re
 		}
 		redeemTitle := commoni18n.Tf(ctx, "redeem reward", reward["name"].String())
 		exchangeRef := utils.Uint64String(uint64(exchangeId))
-		balance, err := changeStarBalanceWithFloor(ctx, tx, in.MemberId, -cost, consts.TaskLedgerRewardExchange, redeemTitle, exchangeRef, 0)
+		balance, err := changeStarBalance(ctx, tx, in.MemberId, -cost, consts.TaskLedgerRewardExchange, redeemTitle, exchangeRef)
 		if err != nil {
 			return nil, err
 		}
