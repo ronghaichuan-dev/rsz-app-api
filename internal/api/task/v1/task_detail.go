@@ -29,5 +29,5 @@ type TaskDetailOutput struct {
 	StartDate      string   `json:"startDate" dc:"开始日期"`
 	EndDate        string   `json:"endDate" dc:"结束日期，空表示不限"`
 	RequirePhoto   bool     `json:"requirePhoto" dc:"是否需要照片凭证"`
-	MemberIds      []uint64 `json:"memberIds" dc:"分配成员编号列表"`
+	MemberIds      []uint64 `json:"memberIds" dc:"仍在任务所属圈子内的分配成员编号列表"`
 }

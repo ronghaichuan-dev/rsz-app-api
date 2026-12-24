@@ -11,7 +11,7 @@ import (
 	"rslytics-app-api/internal/utils"
 )
 
-// GetTaskDetail 查询任务定义详情，包括完整配置和分配成员列表。
+// GetTaskDetail 查询任务定义详情及仍在圈子内的分配成员。
 func (s *sTask) GetTaskDetail(ctx context.Context, in v1.TaskDetailReq) (*v1.TaskDetailOutput, error) {
 	userId, err := currentUserId(ctx)
 	if err != nil {
@@ -32,8 +32,14 @@ func (s *sTask) GetTaskDetail(ctx context.Context, in v1.TaskDetailReq) (*v1.Tas
 		}
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "not a member of this circle")
 	}
-	assignments, err := utils.TaskDB(ctx).Model(consts.TaskAssignmentTable).Ctx(ctx).
-		Where("task_id", in.TaskId).Fields("member_id").All()
+	assignments, err := utils.TaskDB(ctx).Model(consts.TaskAssignmentTable+" a").Ctx(ctx).
+		InnerJoin(consts.TaskCircleMemberTable+" m", "m.id = a.member_id").
+		Fields("a.member_id").
+		Where("a.task_id", in.TaskId).
+		Where("m.circle_id", circleId).
+		Where("m.status", 1).
+		Where("m.deleted_at", 0).
+		All()
 	if err != nil {
 		return nil, err
 	}

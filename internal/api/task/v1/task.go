@@ -47,7 +47,7 @@ type TaskUpdateReq struct {
 	DeadlineAt     int64    `json:"deadlineAt" v:"between:0,9999999999#deadlineAt must be Unix seconds" dc:"任务截止绝对时间Unix秒，timeLimit=custom时必传"`
 	ReminderConfig *string  `json:"reminderConfig" dc:"提醒配置，格式同创建接口。不传=保留原提醒；传空串=清除提醒；传 JSON 字符串=更新提醒。\n\n字段：preset=same_day(当天09:00)|days_before_start(开始前N天09:00，N取0-30，快捷项0/1/3/7)|on_deadline(截止准点)|minutes_before_deadline(截止前N分钟，快捷项5/15/30/60)|custom(自定义偏移天数0-30 + timeOfDay的HH:mm)；amount=偏移天数或分钟数；remindAt=10位Unix秒绝对提醒时间(首个实例，重复任务按日历日差平移)。\n\n示例：\n\n    {\"preset\":\"minutes_before_deadline\",\"amount\":15,\"remindAt\":1767488700}\n    {\"preset\":\"custom\",\"amount\":2,\"timeOfDay\":\"09:00\",\"remindAt\":1778840400}"`
 	RequirePhoto   bool     `json:"requirePhoto" dc:"是否需要照片凭证"`
-	MemberIds      []uint64 `json:"memberIds" dc:"指派成员编号列表，省略保留原分配"`
+	MemberIds      []uint64 `json:"memberIds" dc:"任务所属圈子内有效成员的 memberId 列表，省略保留原分配"`
 	RepeatRule     string   `json:"repeatRule" v:"in:none,day,week,month,year,custom" dc:"重复规则：none=不重复、day=每天、week=每周、month=每月、year=每年、custom=自定义"`
 	RepeatConfig   string   `json:"repeatConfig" dc:"重复配置，JSON格式"`
 	RepeatEndCount int      `json:"repeatEndCount" v:"min:0|max:365" dc:"重复按次数结束，0表示仅按结束日期"`
