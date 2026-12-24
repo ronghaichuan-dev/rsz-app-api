@@ -179,7 +179,7 @@ func parseDateEndSec(date string) int64 {
 }
 
 // ListRewards 查询圈子奖励列表。
-// 传入 memberId 时，额外回传该成员的兑换状态与下次可兑换时间；
+// 传入 memberId 时，只返回分配给该成员的奖励，并回传兑换状态与下次可兑换时间；
 // 未传 memberId 时仍返回每个奖励的 cooldownDays 和 memberIds。
 func (s *sTask) ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.RewardListOutput, error) {
 	userId, err := currentUserId(ctx)
@@ -195,6 +195,10 @@ func (s *sTask) ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.Rewar
 	model := utils.TaskDB(ctx).Model(consts.TaskRewardDefinitionTable+" r").Ctx(ctx).
 		Fields("r.id,r.name,r.description,r.icon,r.photo_asset_id,r.cost_stars,r.repeat_rule,r.cooldown_days").
 		Where("r.circle_id", in.CircleId).Where("r.status", 1).Where("r.deleted_at", 0)
+	if in.MemberId > 0 {
+		model = model.InnerJoin(consts.TaskRewardAssignmentTable+" ra", "ra.reward_id = r.id").
+			Where("ra.member_id", in.MemberId)
+	}
 	limit, offset := utils.NormalizePage(in.Limit, in.Offset)
 	records, err := model.OrderDesc("r.id").Limit(offset, limit+1).All()
 	if err != nil {
