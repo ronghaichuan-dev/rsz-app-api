@@ -305,7 +305,6 @@ func (s *sTask) analyticsRows(ctx context.Context, circleId, memberId uint64, me
 		records, err = utils.TaskDB(ctx).Model(consts.TaskStarLedgerTable).Ctx(ctx).
 			Fields("created_at AS event_at,amount").
 			Where("member_id", memberId).
-			Where("amount > 0").
 			WhereGTE("created_at", from.Unix()).
 			WhereLT("created_at", to.Unix()).All()
 	}

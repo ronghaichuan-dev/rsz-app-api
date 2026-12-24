@@ -6,7 +6,7 @@ import "github.com/gogf/gf/v2/frame/g"
 const (
 	// AnalyticsMetricTasks 表示按任务完成数统计。
 	AnalyticsMetricTasks = "tasks"
-	// AnalyticsMetricStars 表示按星星数量统计。
+	// AnalyticsMetricStars 表示按区间内星星流水的净变动统计。
 	AnalyticsMetricStars = "stars"
 	// AnalyticsRangeWeekly 表示按周统计。
 	AnalyticsRangeWeekly = "weekly"
@@ -30,7 +30,7 @@ type AnalyticsSummaryReq struct {
 	g.Meta   `path:"/analytics/summary" method:"get" tags:"任务积分数据" summary:"查询任务或星星统计汇总"`
 	MemberId uint64 `json:"memberId" v:"required|min:1" dc:"成员编号"`
 	CircleId uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
-	Metric   string `json:"metric" v:"required|in:tasks,stars" dc:"指标：tasks=任务完成数、stars=星星数量(仅正向流水)"`
+	Metric   string `json:"metric" v:"required|in:tasks,stars" dc:"指标：tasks=任务完成数、stars=星星净变动（正负流水合计）"`
 	Range    string `json:"range" v:"in:weekly,monthly,custom" dc:"范围：weekly=本周(起始日由weekStart决定)、monthly=本月、custom=自定义(from/to，最长365天)"`
 	From     string `json:"from" v:"date-ymd#date must be yyyy-MM-dd" dc:"开始日期，格式yyyy-MM-dd"`
 	To       string `json:"to" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期，格式yyyy-MM-dd"`
@@ -41,7 +41,7 @@ type AnalyticsSummaryReq struct {
 // AnalyticsSummaryOutput 是统计汇总业务输出。
 type AnalyticsSummaryOutput struct {
 	MemberId uint64           `json:"memberId" dc:"成员编号"`
-	Metric   string           `json:"metric" dc:"指标：tasks=任务完成数、stars=星星数量(仅正向流水)"`
+	Metric   string           `json:"metric" dc:"指标：tasks=任务完成数、stars=星星净变动（正负流水合计）"`
 	Range    string           `json:"range" dc:"范围：weekly=本周(起始日由weekStart决定)、monthly=本月、custom=自定义(from/to，最长365天)"`
 	From     string           `json:"from" dc:"开始日期"`
 	To       string           `json:"to" dc:"结束日期"`
@@ -92,7 +92,7 @@ type AnalyticsCompareReq struct {
 	CircleId        uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
 	MemberId        uint64 `json:"memberId" v:"required|min:1" dc:"当前成员编号"`
 	CompareMemberId uint64 `json:"compareMemberId" v:"required|min:1" dc:"对比成员编号"`
-	Metric          string `json:"metric" v:"required|in:tasks,stars" dc:"指标：tasks=任务完成数、stars=星星数量(仅正向流水)"`
+	Metric          string `json:"metric" v:"required|in:tasks,stars" dc:"指标：tasks=任务完成数、stars=星星净变动（正负流水合计）"`
 	Range           string `json:"range" v:"in:weekly,monthly,custom" dc:"范围：weekly=本周(起始日由weekStart决定)、monthly=本月、custom=自定义(from/to，最长365天)"`
 	From            string `json:"from" v:"date-ymd#date must be yyyy-MM-dd" dc:"开始日期"`
 	To              string `json:"to" v:"date-ymd#date must be yyyy-MM-dd" dc:"结束日期"`
@@ -110,7 +110,7 @@ type AnalyticsCompareSide struct {
 
 // AnalyticsCompareOutput 是数据对比业务输出。
 type AnalyticsCompareOutput struct {
-	Metric  string               `json:"metric" dc:"指标：tasks=任务完成数、stars=星星数量(仅正向流水)"`
+	Metric  string               `json:"metric" dc:"指标：tasks=任务完成数、stars=星星净变动（正负流水合计）"`
 	Range   string               `json:"range" dc:"范围：weekly=本周(起始日由weekStart决定)、monthly=本月、custom=自定义(from/to，最长365天)"`
 	From    string               `json:"from" dc:"开始日期"`
 	To      string               `json:"to" dc:"结束日期"`
