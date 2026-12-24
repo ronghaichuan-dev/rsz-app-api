@@ -2,7 +2,10 @@
 // 长期 AK 只保存在服务端，上传目录按服务名隔离。
 package oss
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 const (
 	// DefaultMaxObjectSize 是默认允许的单个对象大小上限（10MB）。
@@ -18,6 +21,27 @@ type Config struct {
 	AccessKeySecret string // 对应 SK，仅后端持有
 	Service         string // 服务名，用于隔离上传目录，如 task、kids
 	MaxObjectSize   int    // 单对象大小上限字节数；<=0 用默认值
+}
+
+// OriginURL 返回不经过自定义域名或 CDN 的 OSS 访问地址。
+func (cfg Config) OriginURL() string {
+	if cfg.Bucket == "" || cfg.Region == "" {
+		return ""
+	}
+	return fmt.Sprintf("https://%s.%s", cfg.Bucket, cfg.RegionEndpoint())
+}
+
+// RegionEndpoint 返回可向 OSS SDK 传入的区域端点。
+func (cfg Config) RegionEndpoint() string {
+	return "oss-" + strings.TrimPrefix(cfg.Region, "oss-") + ".aliyuncs.com"
+}
+
+// PublicURL 返回供客户端读取的 OSS 访问前缀。
+func (cfg Config) PublicURL() string {
+	if endpoint := strings.TrimSpace(cfg.Endpoint); endpoint != "" {
+		return endpoint
+	}
+	return cfg.OriginURL()
 }
 
 // ObjectPrefix 按服务名生成上传目录前缀，格式 "<service>/"，如 "task/"。

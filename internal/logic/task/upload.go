@@ -2,11 +2,12 @@ package task
 
 import (
 	"context"
-	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/errors/gerror"
 
@@ -59,8 +60,8 @@ func checkUploadQuota(ctx context.Context, userId uint64) error {
 }
 
 // saveUploadRecord 登记上传文件元数据，返回文件编号。
-func saveUploadRecord(ctx context.Context, userId, memberId uint64, usageType, fileUrl, fileName, contentType string, fileSize uint64) (uint64, error) {
-	id, err := utils.TaskDB(ctx).Model(consts.TaskUploadFileTable).Ctx(ctx).Data(map[string]any{
+func saveUploadRecord(ctx context.Context, tx gdb.TX, userId, memberId uint64, usageType, fileUrl, fileName, contentType string, fileSize uint64, location uploadLocation) (uint64, error) {
+	data := gdb.Map{
 		"uploader_user_id": userId,
 		"member_id":        memberId,
 		"usage_type":       usageType,
@@ -68,7 +69,15 @@ func saveUploadRecord(ctx context.Context, userId, memberId uint64, usageType, f
 		"file_name":        fileName,
 		"content_type":     contentType,
 		"file_size":        fileSize,
-	}).InsertAndGetId()
+	}
+	if location.objectKey != "" {
+		data["storage_provider"] = location.provider
+		data["storage_location"] = location.storage
+		data["object_key"] = location.objectKey
+		data["cleanup_status"] = consts.TaskUploadStaging
+		data["cleanup_after"] = utils.NowUnix() + uploadStagingSeconds
+	}
+	id, err := tx.Model(consts.TaskUploadFileTable).Ctx(ctx).Data(data).InsertAndGetId()
 	if err != nil {
 		return 0, err
 	}
@@ -91,13 +100,32 @@ func (s *sTask) RegisterFile(ctx context.Context, in v1.FileRegisterReq) (*v1.Fi
 	if err = checkUploadQuota(ctx, userId); err != nil {
 		return nil, err
 	}
-	id, err := saveUploadRecord(ctx, userId, in.MemberId,
-		strings.TrimSpace(in.UsageType), strings.TrimSpace(in.FileUrl),
-		strings.TrimSpace(in.FileName), strings.TrimSpace(in.ContentType), in.FileSize)
-	if err != nil {
-		return nil, err
-	}
-	return &v1.FileRegisterOutput{FileId: utils.Uint64String(id)}, nil
+	var out *v1.FileRegisterOutput
+	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		if _, err := lockActiveAccount(ctx, tx, userId); err != nil {
+			return err
+		}
+		fileURL := strings.TrimSpace(in.FileUrl)
+		usage := strings.TrimSpace(in.UsageType)
+		asset, err := lockUploadURL(ctx, tx, fileURL)
+		if err != nil {
+			return err
+		}
+		if !asset.IsEmpty() {
+			if asset["uploader_user_id"].Uint64() != userId || asset["usage_type"].String() != usage || asset["member_id"].Uint64() != in.MemberId {
+				return gerror.NewCode(gcode.CodeNotAuthorized, "photo asset does not belong to this member")
+			}
+			out = &v1.FileRegisterOutput{FileId: asset["id"].String()}
+			return nil
+		}
+		id, err := saveUploadRecord(ctx, tx, userId, in.MemberId, usage, fileURL,
+			strings.TrimSpace(in.FileName), strings.TrimSpace(in.ContentType), in.FileSize, uploadLocation{})
+		if err == nil {
+			out = &v1.FileRegisterOutput{FileId: utils.Uint64String(id)}
+		}
+		return err
+	})
+	return out, err
 }
 
 // uploadQuotaExceeded 判断当日上传数是否已达上限；max<=0 表示不限制。
@@ -124,42 +152,36 @@ func resolveUploadedFileUrl(ctx context.Context, fileId string) string {
 }
 
 // validatePhotoAsset 校验照片凭证文件存在、用途正确且归属当前用户或其关联成员。
-// 历史数据（非数字 ID）直接放行，保证向后兼容。
-func validatePhotoAsset(ctx context.Context, fileId string, userId, memberId uint64, usageTypes ...string) error {
+// 补充持锁校验历史 URL，防止事务提交时正在删除同一张图片。
+func validatePhotoAsset(ctx context.Context, tx gdb.TX, fileId string, userId, memberId uint64, usageType string) (string, error) {
 	fileId = strings.TrimSpace(fileId)
 	if fileId == "" {
-		return nil
+		return "", nil
 	}
-	id := uint64(0)
-	if _, err := fmt.Sscan(fileId, &id); err != nil || id == 0 {
-		return nil // 非数字：历史直接存 URL 的数据，放行
+	id, parseErr := strconv.ParseUint(fileId, 10, 64)
+	if parseErr != nil || id == 0 {
+		return checkImageURL(ctx, tx, fileId)
 	}
-	record, err := utils.TaskDB(ctx).Model(consts.TaskUploadFileTable).Ctx(ctx).
-		Where("id", id).One()
+	record, err := tx.Model(consts.TaskUploadFileTable).Ctx(ctx).
+		Where("id", id).Fields("uploader_user_id,member_id,usage_type,cleanup_status,object_key,file_url").LockUpdate().One()
 	if err != nil {
-		return err
+		return "", err
 	}
-	if record.IsEmpty() {
-		return gerror.NewCode(gcode.CodeInvalidParameter, "photo asset not found")
-	}
-	if len(usageTypes) > 0 {
-		matched := false
-		for _, usage := range usageTypes {
-			if record["usage_type"].String() == usage {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			return gerror.NewCode(gcode.CodeInvalidParameter, "photo asset not found")
-		}
+	if record.IsEmpty() || !uploadCanBeReferenced(record["cleanup_status"].Int()) || record["usage_type"].String() != usageType {
+		return "", gerror.NewCode(gcode.CodeInvalidParameter, "photo asset not found")
 	}
 	owner := record["uploader_user_id"].Uint64()
 	boundMember := record["member_id"].Uint64()
 	if owner != userId && (memberId == 0 || boundMember != memberId) {
-		return gerror.NewCode(gcode.CodeNotAuthorized, "photo asset does not belong to this member")
+		return "", gerror.NewCode(gcode.CodeNotAuthorized, "photo asset does not belong to this member")
 	}
-	return nil
+	if record["object_key"].String() == "" {
+		_, err = lockUploadURL(ctx, tx, record["file_url"].String())
+		if err != nil {
+			return "", err
+		}
+	}
+	return strconv.FormatUint(id, 10), nil
 }
 
 // validateUploadFile 做基础校验：URL 合法、图片类型白名单、大小上限。

@@ -33,13 +33,16 @@ func (s *sTask) UpdateCircle(ctx context.Context, in v1.CircleUpdateReq) (*v1.Ci
 	if circle.IsEmpty() {
 		return nil, gerror.NewCode(gcode.CodeNotFound, "circle not found")
 	}
-	if _, err = utils.TaskDB(ctx).Model(consts.TaskCircleTable).Ctx(ctx).
-		Where("id", in.CircleId).
-		Data(map[string]any{
-			"name":        in.Name,
-			"avatar_url":  in.AvatarUrl,
-			"description": in.Description,
-		}).Update(); err != nil {
+	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		avatar, err := checkImageURL(ctx, tx, in.AvatarUrl)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Model(consts.TaskCircleTable).Ctx(ctx).Where("id", in.CircleId).
+			Data(map[string]any{"name": in.Name, "avatar_url": avatar, "description": in.Description}).Update()
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
 	return &v1.CircleUpdateOutput{CircleId: in.CircleId}, nil

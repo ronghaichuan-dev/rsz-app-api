@@ -2,7 +2,6 @@ package common
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -24,11 +23,7 @@ func (s *sCommon) StoreFile(ctx context.Context, cfg commonupload.Config, object
 	if err := s.PutObject(ctx, cfg.OSS, objectKey, reader, size, contentType); err != nil {
 		return "", err
 	}
-	endpoint := strings.TrimSpace(cfg.OSS.Endpoint)
-	if endpoint == "" {
-		endpoint = fmt.Sprintf("https://%s.%s.aliyuncs.com", cfg.OSS.Bucket, cfg.OSS.Region)
-	}
-	return strings.TrimRight(endpoint, "/") + "/" + strings.TrimLeft(objectKey, "/"), nil
+	return commonupload.FileURL(cfg.OSS.PublicURL(), strings.TrimLeft(objectKey, "/")), nil
 }
 
 // storeFileLocal 把文件写到本地目录，返回 Nginx 可访问的 URL。
@@ -70,5 +65,5 @@ func (s *sCommon) storeFileLocal(cfg commonupload.Config, objectKey string, read
 	if err = f.Close(); err != nil {
 		return "", err
 	}
-	return strings.TrimRight(prefix, "/") + "/" + key, nil
+	return commonupload.FileURL(prefix, key), nil
 }

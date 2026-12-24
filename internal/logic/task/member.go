@@ -264,14 +264,22 @@ func (s *sTask) UpdateMember(ctx context.Context, in v1.MemberUpdateReq) (*v1.Me
 			return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle owner profile cannot be edited by others")
 		}
 	}
-	if _, err = utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable).Ctx(ctx).
-		Where("id", in.MemberId).Where("circle_id", in.CircleId).Where("status", 1).
-		Data(map[string]any{
-			"display_name": in.DisplayName,
-			"gender":       in.Gender,
-			"avatar_url":   in.AvatarUrl,
-			"avatar_style": in.AvatarStyle,
-		}).Update(); err != nil {
+	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		avatar, err := checkImageURL(ctx, tx, in.AvatarUrl)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
+			Where("id", in.MemberId).Where("circle_id", in.CircleId).Where("status", 1).
+			Data(map[string]any{
+				"display_name": in.DisplayName,
+				"gender":       in.Gender,
+				"avatar_url":   avatar,
+				"avatar_style": in.AvatarStyle,
+			}).Update()
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
 	return &v1.MemberUpdateOutput{MemberId: in.MemberId}, nil

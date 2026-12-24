@@ -3,9 +3,10 @@ package task
 import (
 	"context"
 	"mime"
-	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
@@ -14,6 +15,7 @@ import (
 	v1 "rslytics-app-api/internal/api/task/v1"
 	commonoss "rslytics-app-api/internal/common/oss"
 	commonupload "rslytics-app-api/internal/common/upload"
+	"rslytics-app-api/internal/consts"
 	"rslytics-app-api/internal/service"
 	"rslytics-app-api/internal/utils"
 )
@@ -33,7 +35,7 @@ func (s *sTask) UploadFile(ctx context.Context, in v1.FileUploadReq) (*v1.FileUp
 	// 校验用途、成员归属和当日上传次数。
 	usageType := strings.TrimSpace(in.UsageType)
 	switch usageType {
-	case "avatar", "task_photo", "reward":
+	case consts.TaskUploadUsageAvatar, consts.TaskUploadUsageTaskPhoto, consts.TaskUploadUsageReward:
 	default:
 		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "invalid usage type")
 	}
@@ -55,7 +57,7 @@ func (s *sTask) UploadFile(ctx context.Context, in v1.FileUploadReq) (*v1.FileUp
 	}
 
 	// 生成对象键：<service>/<usageType>/<uuid><ext>，按服务和用途分层，全局唯一。
-	objectKey := buildUploadObjectKey(usageType, contentType, in.File.Filename)
+	objectKey := buildUploadObjectKey(usageType, contentType)
 
 	reader, err := in.File.Open()
 	if err != nil {
@@ -63,12 +65,47 @@ func (s *sTask) UploadFile(ctx context.Context, in v1.FileUploadReq) (*v1.FileUp
 	}
 	defer reader.Close()
 
-	fileUrl, err := service.Common().StoreFile(ctx, uploadConfig(ctx), objectKey, reader, size, contentType)
+	cfg := uploadConfig(ctx)
+	location, fileUrl, err := newUploadLocation(cfg, objectKey)
 	if err != nil {
 		return nil, err
 	}
-
-	id, err := saveUploadRecord(ctx, userId, in.MemberId, usageType, fileUrl, in.File.Filename, contentType, uint64(size))
+	// 先提交上传登记，崩溃或注销导致上传未完成时，后台仍能定位可能已写入的源文件。
+	var id uint64
+	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		if _, err := lockActiveAccount(ctx, tx, userId); err != nil {
+			return err
+		}
+		id, err = saveUploadRecord(ctx, tx, userId, in.MemberId, usageType, fileUrl, in.File.Filename, contentType, uint64(size), location)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	writeCtx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	if _, err = service.Common().StoreFile(writeCtx, cfg, objectKey, reader, size, contentType); err != nil {
+		return nil, err
+	}
+	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		if _, err := lockActiveAccount(ctx, tx, userId); err != nil {
+			return err
+		}
+		result, err := tx.Model(consts.TaskUploadFileTable).Ctx(ctx).Where("id", id).
+			Where("cleanup_status", consts.TaskUploadStaging).
+			WhereGT("cleanup_after", utils.NowUnix()).
+			Data(gdb.Map{"cleanup_status": consts.TaskUploadAvailable, "cleanup_after": 0}).Update()
+		if err != nil {
+			return err
+		}
+		if rows, err := result.RowsAffected(); err != nil || rows == 0 {
+			if err != nil {
+				return err
+			}
+			return gerror.NewCode(gcode.CodeInvalidOperation, "photo asset not found")
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -77,8 +114,8 @@ func (s *sTask) UploadFile(ctx context.Context, in v1.FileUploadReq) (*v1.FileUp
 
 // buildUploadObjectKey 生成对象键：<service>/<usageType>/<uuid><ext>。
 // usageType 已经过白名单校验，仅含安全字符，可直接作为目录名。
-func buildUploadObjectKey(usageType, contentType, filename string) string {
-	ext := imageExtension(contentType, filename)
+func buildUploadObjectKey(usageType, contentType string) string {
+	ext := imageExtension(contentType)
 	return commonoss.ObjectPrefix("task") + usageType + "/" + uuid.NewString() + ext
 }
 
@@ -115,10 +152,10 @@ func allowedImageType(contentType string) bool {
 	}
 }
 
-// imageExtension 根据 Content-Type 返回带点的扩展名，无法推断时沿用原文件名扩展名。
-func imageExtension(contentType, filename string) string {
+// imageExtension 根据已验证的图片类型生成扩展名，兼容未安装 HEIC/HEIF 类型表的环境。
+func imageExtension(contentType string) string {
 	if ext, err := mime.ExtensionsByType(contentType); err == nil && len(ext) > 0 {
 		return strings.ToLower(ext[0])
 	}
-	return strings.ToLower(filepath.Ext(filename))
+	return "." + strings.TrimPrefix(contentType, "image/")
 }

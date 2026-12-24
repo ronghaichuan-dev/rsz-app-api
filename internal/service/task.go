@@ -158,6 +158,8 @@ type (
 		// RegisterFile 登记客户端已直传到对象存储的文件元数据。
 		// 后端只存元数据，不承载文件二进制流量；归属上传者本人，可选关联其所在圈子的成员。
 		RegisterFile(ctx context.Context, in v1.FileRegisterReq) (*v1.FileRegisterOutput, error)
+		// ProcessImageCleanup 在多个实例间领取到期的图片清理任务，并在数据库事务外操作存储。
+		ProcessImageCleanup(ctx context.Context) error
 		// UploadFile 后端代理上传图片。
 		// 前端把文件以 multipart/form-data 提交到本接口，后端按 upload.provider 配置转存到 OSS 或本地目录，
 		// 并登记元数据，返回可用于 photoAssetId 的 fileId 和可访问 URL。

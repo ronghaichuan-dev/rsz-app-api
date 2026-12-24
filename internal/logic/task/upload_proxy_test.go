@@ -7,6 +7,7 @@ import (
 	"testing"
 )
 
+// TestBuildUploadObjectKey 验证图片对象键与清理规则使用相同的命名约定。
 func TestBuildUploadObjectKey(t *testing.T) {
 	cases := []struct {
 		usageType   string
@@ -17,7 +18,10 @@ func TestBuildUploadObjectKey(t *testing.T) {
 		{"reward", "image/webp"},
 	}
 	for _, c := range cases {
-		key := buildUploadObjectKey(c.usageType, c.contentType, "original.jpg")
+		key := buildUploadObjectKey(c.usageType, c.contentType)
+		if uploadKeyFromPath(key) != key {
+			t.Fatalf("清理 worker 无法识别上传对象键 %q", key)
+		}
 		wantPrefix := "task/" + c.usageType + "/"
 		if !strings.HasPrefix(key, wantPrefix) {
 			t.Fatalf("key %q should start with %q", key, wantPrefix)
@@ -42,8 +46,9 @@ func TestBuildUploadObjectKey(t *testing.T) {
 	}
 }
 
+// TestBuildUploadObjectKeyDirectoryDepth 验证用途目录和服务前缀。
 func TestBuildUploadObjectKeyDirectoryDepth(t *testing.T) {
-	key := buildUploadObjectKey("reward", "image/png", "x.png")
+	key := buildUploadObjectKey("reward", "image/png")
 	dir := filepath.Dir(key)
 	if filepath.ToSlash(dir) != "task/reward" {
 		t.Fatalf("directory should be task/reward, got %q", dir)

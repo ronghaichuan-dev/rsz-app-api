@@ -298,6 +298,10 @@ func (s *sTask) createCircleMember(ctx context.Context, tx gdb.TX, circleId, use
 			return record["id"].Uint64(), nil
 		}
 	}
+	avatarUrl, err := checkImageURL(ctx, tx, avatarUrl)
+	if err != nil {
+		return 0, err
+	}
 	// bind_status 必须按 user_id 决定：1=已绑定账号，2=未绑定（user_id=0 的成员档案）。
 	bindStatus := 2
 	if userId > 0 {

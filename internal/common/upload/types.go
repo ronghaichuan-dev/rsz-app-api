@@ -1,7 +1,11 @@
 // Package upload 定义统一上传能力的配置结构，供各微服务和公共逻辑层复用。
 package upload
 
-import commonoss "rslytics-app-api/internal/common/oss"
+import (
+	"strings"
+
+	commonoss "rslytics-app-api/internal/common/oss"
+)
 
 const (
 	// ProviderOSS 表示使用阿里云 OSS 后端代理上传。
@@ -26,4 +30,9 @@ type Config struct {
 
 	// MaxObjectSize 是单对象大小上限字节数；<=0 用默认值。
 	MaxObjectSize int
+}
+
+// FileURL 从受信的访问前缀和已验证的对象键生成访问地址。
+func FileURL(base, objectKey string) string {
+	return strings.TrimRight(strings.TrimSpace(base), "/") + "/" + objectKey
 }

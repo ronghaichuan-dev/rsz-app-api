@@ -72,6 +72,16 @@ const (
 	TaskUploadUsageTaskPhoto = "task_photo"
 	// TaskUploadUsageReward 表示奖励照片用途。
 	TaskUploadUsageReward = "reward"
+	// TaskUploadAvailable 表示上传已完成，可供业务引用。
+	TaskUploadAvailable = 1
+	// TaskUploadCleanupPending 表示已安排清理，共用引用移除后才能删除。
+	TaskUploadCleanupPending = 2
+	// TaskUploadDeleting 表示已停止接受新引用，后台正在删除。
+	TaskUploadDeleting = 3
+	// TaskUploadDeleted 表示源文件和已配置的缓存均已清理。
+	TaskUploadDeleted = 4
+	// TaskUploadStaging 表示已预留登记，文件正在写入存储。
+	TaskUploadStaging = 5
 )
 
 // task 业务枚举常量。

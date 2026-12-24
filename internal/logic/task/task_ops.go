@@ -547,7 +547,8 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 		if err != nil {
 			return err
 		}
-		if err = validatePhotoAsset(ctx, in.PhotoAssetId, completeUserId, occurrence["member_id"].Uint64(), consts.TaskUploadUsageTaskPhoto); err != nil {
+		photoAssetId, err := validatePhotoAsset(ctx, tx, in.PhotoAssetId, completeUserId, occurrence["member_id"].Uint64(), consts.TaskUploadUsageTaskPhoto)
+		if err != nil {
 			return err
 		}
 		version := occurrence["version"].Int()
@@ -574,7 +575,7 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 		if _, err = tx.Model(consts.TaskCompletionTable).Ctx(ctx).Data(map[string]any{
 			"occurrence_id":  in.OccurrenceId,
 			"member_id":      memberId,
-			"photo_asset_id": in.PhotoAssetId,
+			"photo_asset_id": photoAssetId,
 			"note":           in.Note,
 			"completed_at":   now.Unix(),
 		}).Insert(); err != nil {

@@ -28,18 +28,19 @@ func (s *sTask) CreateReward(ctx context.Context, in v1.RewardCreateReq) (*v1.Re
 		}
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle manager role required")
 	}
-	if err = validatePhotoAsset(ctx, in.PhotoAssetId, userId, 0, consts.TaskUploadUsageReward); err != nil {
-		return nil, err
-	}
 	var out *v1.RewardCreateOutput
 	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		photoAssetId, err := validatePhotoAsset(ctx, tx, in.PhotoAssetId, userId, 0, consts.TaskUploadUsageReward)
+		if err != nil {
+			return err
+		}
 		rewardId, err := tx.Model(consts.TaskRewardDefinitionTable).Ctx(ctx).Data(map[string]any{
 			"circle_id":       in.CircleId,
 			"creator_user_id": userId,
 			"name":            in.Name,
 			"description":     in.Description,
 			"icon":            in.Icon,
-			"photo_asset_id":  in.PhotoAssetId,
+			"photo_asset_id":  photoAssetId,
 			"cost_stars":      in.CostStars,
 			"repeat_rule":     utils.DefaultString(in.RepeatRule, consts.TaskRepeatRuleNone),
 			"cooldown_days":   in.CooldownDays,
@@ -114,17 +115,18 @@ func (s *sTask) UpdateReward(ctx context.Context, in v1.RewardUpdateReq) (*v1.Re
 		}
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "circle manager role required")
 	}
-	if err = validatePhotoAsset(ctx, in.PhotoAssetId, userId, 0, consts.TaskUploadUsageReward); err != nil {
-		return nil, err
-	}
 	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		photoAssetId, err := validatePhotoAsset(ctx, tx, in.PhotoAssetId, userId, 0, consts.TaskUploadUsageReward)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.Model(consts.TaskRewardDefinitionTable).Ctx(ctx).
 			Where("id", in.RewardId).Where("status", 1).Where("deleted_at", 0).
 			Data(map[string]any{
 				"name":           in.Name,
 				"description":    in.Description,
 				"icon":           in.Icon,
-				"photo_asset_id": in.PhotoAssetId,
+				"photo_asset_id": photoAssetId,
 				"cost_stars":     in.CostStars,
 				"repeat_rule":    utils.DefaultString(in.RepeatRule, consts.TaskRepeatRuleNone),
 				"cooldown_days":  in.CooldownDays,

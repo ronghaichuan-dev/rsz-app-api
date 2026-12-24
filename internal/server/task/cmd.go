@@ -116,6 +116,14 @@ var Main = gcmd.Command{
 		}, "task-push-dispatch"); err != nil {
 			return err
 		}
+		// 图片清理任务在各实例间通过数据库领取，避免重复删除和刷新。
+		if _, err := gcron.AddSingleton(ctx, "*/15 * * * * *", func(cronCtx context.Context) {
+			if err := service.Task().ProcessImageCleanup(cronCtx); err != nil {
+				glog.Warningf(cronCtx, "图片清理调度失败：%v", err)
+			}
+		}, "task-image-cleanup"); err != nil {
+			return err
+		}
 		// TaskResponse 放在 TaskJWT 之前，鉴权失败时仍能由它统一输出错误信封。
 		s.Use(middleware.Ctx, middleware.I18n, middleware.TaskResponse, middleware.TaskJWT)
 		s.Group("/", func(group *ghttp.RouterGroup) {

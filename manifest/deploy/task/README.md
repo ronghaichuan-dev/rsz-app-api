@@ -62,12 +62,12 @@ task 的图片上传使用阿里云国际版 OSS 后端代理上传。在服务�
 oss:
   region: "ap-southeast-1"
   bucket: "<bucket-name>"
-  endpoint: "https://<bucket>.ap-southeast-1.aliyuncs.com"
+  endpoint: "https://<bucket>.oss-ap-southeast-1.aliyuncs.com"
   accessKeyId: "<RAM 用户 AK>"
   accessKeySecret: "<RAM 用户 SK>"
 ```
 
-RAM 用户只需对 bucket 的 `task/` 前缀具备 `oss:PutObject` 权限。上传目录按服务名隔离为 `task/`，不会与其他服务冲突。
+`oss.endpoint` 用于生成对外图片地址，可以配置 CDN 域名。上传与删除通过配置区域的 OSS 源站执行。为 RAM 用户授予 `task/` 对象前缀的 `oss:PutObject`、`oss:DeleteObject` 权限和当前桶的 `oss:GetBucketVersioning` 权限。开启或暂停过版本控制的桶还需要该前缀的 `oss:ListObjectVersions` 和 `oss:DeleteObjectVersion` 权限。
 
 **不要把 OSS 密钥写入仓库内的 `config/task/config.*.yaml`**——那些文件会进入发布包。
 
@@ -86,8 +86,7 @@ curl --fail http://127.0.0.1:18003/v1/health
 ```nginx
 location /uploads/ {
     alias /opt/rsz/task/resource/uploads/;
-    expires 7d;
-    add_header Cache-Control "public";
+    add_header Cache-Control "no-cache, max-age=0, must-revalidate" always;
 }
 ```
 
@@ -97,8 +96,23 @@ location /uploads/ {
 
 - `alias` 末尾的 `/` 不能省略，且 `urlPrefix` 的路径部分要与 `location` 一致。
 - systemd 单元以 `rsz-task` 用户运行，需确保 `/opt/rsz/task/resource/uploads` 目录属主为 `rsz-task` 且可写；该目录位于发布目录 `releases/` 之外，发布切换 `current` 软链接不会丢失文件。
-- 本地文件不会自动清理，需自行按策略归档或删除。
-- 从 local 切换到 oss 时，已登记的历史文件 URL 仍指向本地路径，切换前请确认 Nginx 映射继续保留，或迁移历史文件。
+- 多实例须挂载相同的上传目录并使用一致的绝对路径，清理任务可能由任一实例领取。
+- 从 local 切换到 OSS 时保留原本地存储配置和挂载，保证能够清理仍存放在本地的图片。
+
+## 账号图片清理
+
+上线前先执行 `manifest/sql/task/000029_task_image_cleanup.sql` 迁移。切换期间先停用旧实例的账号注销入口，避免旧逻辑在新流程接管前移除上传登记。新版本的头像清空、替换、`DELETE /v1/account` 和 Google 网页注销会在同一个数据库事务中登记清理。接口成功表示业务变更及清理登记已经提交。后台每 15 秒领取任务，有有效共享引用的图片延后检查，存储异常会重试。
+
+如果图片经过阿里云 CDN，在私有配置中填写每个真实的 CDN 访问前缀。其路径应直接对应同一图片源的 `<对象键>`，例如下方配置会清理 `https://images.example.com/uploads/task/avatar/<UUID>.png` 及该地址的查询参数变体。RAM 用户还需具备 `cdn:RefreshObjectCaches` 和 `cdn:DescribeRefreshTasks` 权限。后台确认刷新完成后才标记图片清理完成。
+
+```yaml
+upload:
+  cleanup:
+    cdnURLPrefixes:
+      - "https://images.example.com/uploads"
+```
+
+历史图片需要先用上传日志、存储侧记录或历史备份核实文件和账号归属。对于确认应删且没有其他使用方的图片，可直接删除 OSS 目标对象及历史版本或本地文件，并清理 CDN 后复测旧 URL。若需要纳入后台重试，可在经核验的登记行补录 `storage_provider`、`storage_location` 和 `object_key`，设为 `cleanup_status=2` 并填入当前 Unix 秒作为 `cleanup_after`。`storage_location` 使用 OSS 桶的原生 HTTPS 源站地址或本地上传目录的绝对路径。登记行已被旧版本移除时，可按同一核验流程补录对应文件及原上传账号，或逐个在存储侧删除。第三方图片由原提供方控制。
 
 ## 每日上传次数限制
 
