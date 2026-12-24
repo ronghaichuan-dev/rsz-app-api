@@ -180,9 +180,8 @@ func parseDateEndSec(date string) int64 {
 	return t.Add(24*time.Hour - time.Second).Unix()
 }
 
-// ListRewards 查询圈子奖励列表。
-// 传入 memberId 时，只返回分配给该成员的奖励，并回传兑换状态与下次可兑换时间；
-// 未传 memberId 时仍返回每个奖励的 cooldownDays 和 memberIds。
+// ListRewards 查询圈子奖励列表，分配名单只包含圈内有效成员。
+// 传入 memberId 时，只返回分配给该有效成员的奖励，并回传兑换状态与下次可兑换时间。
 func (s *sTask) ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.RewardListOutput, error) {
 	userId, err := currentUserId(ctx)
 	if err != nil {
@@ -199,7 +198,8 @@ func (s *sTask) ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.Rewar
 		Where("r.circle_id", in.CircleId).Where("r.status", 1).Where("r.deleted_at", 0)
 	if in.MemberId > 0 {
 		model = model.InnerJoin(consts.TaskRewardAssignmentTable+" ra", "ra.reward_id = r.id").
-			Where("ra.member_id", in.MemberId)
+			InnerJoin(consts.TaskCircleMemberTable+" m", "m.id = ra.member_id AND m.circle_id = r.circle_id").
+			Where("ra.member_id", in.MemberId).Where("m.status", 1).Where("m.deleted_at", 0)
 	}
 	limit, offset := utils.NormalizePage(in.Limit, in.Offset)
 	records, err := model.OrderDesc("r.id").Limit(offset, limit+1).All()
@@ -212,11 +212,13 @@ func (s *sTask) ListRewards(ctx context.Context, in v1.RewardListReq) (*v1.Rewar
 		rewardIds = append(rewardIds, record["id"].Uint64())
 	}
 
-	// 批量读取分配名单，避免逐条查询。
+	// 批量读取分配名单，仅保留同一圈子内正常且未删除的成员。
 	assignedMembers := make(map[uint64]map[uint64]bool, len(rewardIds))
 	if len(rewardIds) > 0 {
-		rows, err := utils.TaskDB(ctx).Model(consts.TaskRewardAssignmentTable).Ctx(ctx).
-			Fields("reward_id,member_id").WhereIn("reward_id", rewardIds).Order("id ASC").All()
+		rows, err := utils.TaskDB(ctx).Model(consts.TaskRewardAssignmentTable+" ra").Ctx(ctx).
+			InnerJoin(consts.TaskCircleMemberTable+" m", "m.id = ra.member_id").
+			Fields("ra.reward_id,ra.member_id").WhereIn("ra.reward_id", rewardIds).
+			Where("m.circle_id", in.CircleId).Where("m.status", 1).Where("m.deleted_at", 0).All()
 		if err != nil {
 			return nil, err
 		}

@@ -32,7 +32,7 @@ type RewardUpdateReq struct {
 	CostStars    int      `json:"costStars" v:"required|min:1" dc:"兑换所需星星数"`
 	RepeatRule   string   `json:"repeatRule" v:"in:none,day,week,month" dc:"重复兑换规则：none=不重复、day=每天、week=每周、month=每月"`
 	CooldownDays int      `json:"cooldownDays" v:"min:0" dc:"兑换冷却天数"`
-	MemberIds    []uint64 `json:"memberIds" dc:"可兑换成员编号列表"`
+	MemberIds    []uint64 `json:"memberIds" dc:"奖励所属圈子内有效的可兑换成员编号列表"`
 }
 
 // RewardUpdateOutput 是编辑奖励业务输出。
@@ -55,7 +55,7 @@ type RewardDeleteOutput struct {
 type RewardListReq struct {
 	g.Meta   `path:"/rewards" method:"get" tags:"任务积分奖励" summary:"查询奖励列表"`
 	CircleId uint64 `json:"circleId" v:"required|min:1" dc:"圈子编号"`
-	MemberId uint64 `json:"memberId" dc:"成员编号筛选；传入时同时回传该成员的兑换状态和下次可兑换时间"`
+	MemberId uint64 `json:"memberId" dc:"按圈子内有效成员编号筛选；传入时同时回传该成员的兑换状态和下次可兑换时间"`
 	Limit    int    `json:"limit" v:"min:0|max:200" dc:"每页条数，默认50，最大200"`
 	Offset   int    `json:"offset" v:"min:0" dc:"分页偏移量，默认0；翻页时传上一页响应的nextOffset"`
 }
@@ -84,7 +84,7 @@ type RewardListItem struct {
 	CostStars       int      `json:"costStars" dc:"兑换所需星星数"`
 	RepeatRule      string   `json:"repeatRule" dc:"重复兑换规则：none=不重复、day=每天、week=每周、month=每月"`
 	CooldownDays    int      `json:"cooldownDays" dc:"兑换冷却天数；0表示使用 repeatRule 默认间隔"`
-	MemberIds       []uint64 `json:"memberIds" dc:"可兑换成员编号列表"`
+	MemberIds       []uint64 `json:"memberIds" dc:"奖励所属圈子内有效的可兑换成员编号列表"`
 	Redeemable      bool     `json:"redeemable" dc:"传入memberId时：当前成员是否可以立即兑换；未传时为false"`
 	RedeemStatus    string   `json:"redeemStatus" dc:"传入memberId时的兑换状态：available可兑换/cooldown冷却中/exchanged_out已兑换且不可重复/not_assigned未分配给该成员/insufficient_stars星星不足；未传时为空串"`
 	NextAvailableAt int64    `json:"nextAvailableAt" dc:"传入memberId时：下次可兑换的UTC Unix秒；0表示无需等待或永久不可兑换，需结合redeemStatus判断"`
