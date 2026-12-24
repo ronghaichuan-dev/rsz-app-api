@@ -506,12 +506,12 @@ func (s *sTask) ListTasks(ctx context.Context, in v1.TaskListReq) (*v1.TaskListO
 	return &v1.TaskListOutput{List: items, HasMore: hasMore, NextOffset: nextOffset}, nil
 }
 
-// CompleteTask 完成任务，在事务内写完成记录并增加星星。
+// CompleteTask 仅允许完成 UTC 当天的任务，在事务内写完成记录并增加星星。
 func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.TaskCompleteOutput, error) {
 	var out *v1.TaskCompleteOutput
 	err := utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		occurrence, err := tx.Model(consts.TaskOccurrenceTable).Ctx(ctx).
-			Fields("status,version,task_id,member_id,penalty_applied").
+			Fields("status,version,task_id,member_id,due_date,penalty_applied").
 			Where("id", in.OccurrenceId).One()
 		if err != nil {
 			return err
@@ -522,6 +522,10 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 		status := occurrence["status"].String()
 		if status != consts.TaskOccurrencePending && status != consts.TaskOccurrenceCancelled {
 			return gerror.NewCode(gcode.CodeInvalidParameter, "task occurrence is not pending")
+		}
+		now := utils.NowUTC()
+		if err := validateTaskCompletionDate(occurrence["due_date"].String(), now); err != nil {
+			return err
 		}
 		// 限时任务超时后已扣惩罚，按产品规则不可补做。
 		if occurrence["penalty_applied"].Int() == 1 {
@@ -572,7 +576,7 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 			"member_id":      memberId,
 			"photo_asset_id": in.PhotoAssetId,
 			"note":           in.Note,
-			"completed_at":   utils.NowUnix(),
+			"completed_at":   now.Unix(),
 		}).Insert(); err != nil {
 			return err
 		}
@@ -605,6 +609,14 @@ func (s *sTask) CompleteTask(ctx context.Context, in v1.TaskCompleteReq) (*v1.Ta
 		return nil
 	})
 	return out, err
+}
+
+// validateTaskCompletionDate 校验任务实例的日期是否与当前 UTC 日历日期一致。
+func validateTaskCompletionDate(dueDate string, now time.Time) error {
+	if dateOnly(dueDate) != now.UTC().Format(consts.DateLayout) {
+		return gerror.NewCode(gcode.CodeInvalidParameter, "only today's tasks can be completed")
+	}
+	return nil
 }
 
 // CancelTask 撤销任务完成，在同一事务内恢复待完成、记录撤销并冲正星星。
