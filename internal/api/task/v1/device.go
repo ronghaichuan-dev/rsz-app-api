@@ -3,7 +3,7 @@ package v1
 import "github.com/gogf/gf/v2/frame/g"
 
 const (
-	// DevicePlatformIOS 表示 iOS（APNs）。
+	// DevicePlatformIOS 表示 iOS。
 	DevicePlatformIOS = "ios"
 	// DevicePlatformAndroid 表示 Android。
 	DevicePlatformAndroid = "android"
@@ -17,7 +17,7 @@ type DeviceNotificationSaveReq struct {
 	g.Meta        `path:"/devices/notification" method:"put" tags:"任务积分设备" summary:"登记或更新设备推送令牌"`
 	DeviceId      string `json:"deviceId" v:"required|max-length:128" dc:"客户端设备编号"`
 	Platform      string `json:"platform" v:"in:,ios,android,web" dc:"平台：ios/android/web"`
-	DeviceToken   string `json:"deviceToken" v:"max-length:512" dc:"APNs设备令牌；解绑请调用DELETE接口"`
+	DeviceToken   string `json:"deviceToken" v:"max-length:512" dc:"Firebase Cloud Messaging 注册令牌；解绑请调用 DELETE 接口"`
 	Authorized    bool   `json:"authorized" dc:"是否已授权通知；false时不发送推送"`
 	TaskEnabled   bool   `json:"taskEnabled" dc:"任务类通知是否推送"`
 	RewardEnabled bool   `json:"rewardEnabled" dc:"奖励类通知是否推送"`

@@ -64,6 +64,7 @@ administrator can only remove members: "நிர்வாகி உறுப்
 invalid file url: "தவறான கோப்பு URL"
 unsupported file type: "கோப்பு வகை ஆதரிக்கப்படவில்லை"
 file size exceeds limit: "கோப்பு அளவு வரம்பைத் தாண்டியது"
+request body too large: "கோரிக்கையின் உள்ளடக்க அளவு அனுமதிக்கப்பட்ட வரம்பை மீறியுள்ளது"
 member is not in your current circle: "உறுப்பினர் உங்கள் தற்போதைய வட்டத்தில் இல்லை"
 "task completed notice": "%s ஒரு பணியை முடித்தார்"
 "member completed task": "%s பணியை முடித்தார்: %s"

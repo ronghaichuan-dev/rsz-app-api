@@ -64,6 +64,7 @@ administrator can only remove members: "ადმინისტრატორ�
 invalid file url: "არასწორი ფაილის URL"
 unsupported file type: "არამხარდაჭერილი ფაილის ტიპი"
 file size exceeds limit: "ფაილის ზომა ლიმიტს აღემატება"
+request body too large: "მოთხოვნის სხეულის ზომა დასაშვებ ზღვარს აღემატება"
 member is not in your current circle: "წევრი თქვენს მიმდინარე წრეში არ არის"
 "task completed notice": "%s-მა დავალება შეასრულა"
 "member completed task": "%s-მა დავალება შეასრულა: %s"

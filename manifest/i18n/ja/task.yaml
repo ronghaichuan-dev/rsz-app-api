@@ -64,6 +64,7 @@ administrator can only remove members: "管理者は通常メンバーしか削�
 invalid file url: "ファイルURLが無効です"
 unsupported file type: "サポートされていないファイル形式です"
 file size exceeds limit: "ファイルサイズが上限を超えています"
+request body too large: "リクエストボディのサイズが上限を超えています"
 member is not in your current circle: "このメンバーは現在のサークルにいません"
 "task completed notice": "%sがタスクを完了しました"
 "member completed task": "%sがタスクを完了：%s"

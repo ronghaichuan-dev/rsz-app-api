@@ -64,6 +64,7 @@ administrator can only remove members: "Administrator hanya dapat menghapus angg
 invalid file url: "URL file tidak valid"
 unsupported file type: "Jenis file tidak didukung"
 file size exceeds limit: "Ukuran file melebihi batas"
+request body too large: "Ukuran isi permintaan melebihi batas"
 member is not in your current circle: "Anggota tidak ada di lingkaran Anda saat ini"
 "task completed notice": "%s menyelesaikan tugas"
 "member completed task": "%s menyelesaikan tugas: %s"

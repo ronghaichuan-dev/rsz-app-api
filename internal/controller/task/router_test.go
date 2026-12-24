@@ -1,13 +1,16 @@
 package task
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/util/guid"
 
@@ -15,6 +18,76 @@ import (
 	commoni18n "rslytics-app-api/internal/common/i18n"
 	"rslytics-app-api/internal/middleware"
 )
+
+// TestTaskUploadRequestBodyLimit 验证文件路由会正常绑定限额以内的请求，并为超限的 multipart 请求返回本地化的 413。
+func TestTaskUploadRequestBodyLimit(t *testing.T) {
+	commoni18n.Init()
+	s := g.Server(guid.S())
+	s.SetPort(0)
+	s.SetDumpRouterMap(false)
+	s.SetClientMaxBodySize(1024)
+	s.Use(middleware.I18n, middleware.TaskResponse)
+	s.Group("/v1").Bind(func(_ context.Context, req *v1.FileUploadReq) (int64, error) {
+		return req.File.Size, nil
+	})
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Shutdown()
+
+	for _, tc := range []struct {
+		name          string
+		language      string
+		fileSize      int
+		unknownLength bool
+		status        int
+		code          int
+		message       string
+		data          string
+	}{
+		{"正常上传", "en", 128, false, http.StatusOK, gcode.CodeOK.Code(), "OK", "128"},
+		{"中文超限", "zh-CN", 1024, false, http.StatusRequestEntityTooLarge, gcode.CodeInvalidRequest.Code(), "请求体大小超出限制", "null"},
+		{"英文超限且无长度", "en", 1024, true, http.StatusRequestEntityTooLarge, gcode.CodeInvalidRequest.Code(), "Request body is too large", "null"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var body bytes.Buffer
+			form := multipart.NewWriter(&body)
+			if err := form.WriteField("usageType", "avatar"); err != nil {
+				t.Fatal(err)
+			}
+			file, err := form.CreateFormFile("file", "photo.jpg")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := file.Write(make([]byte, tc.fileSize)); err != nil {
+				t.Fatal(err)
+			}
+			if err := form.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			req := httptest.NewRequest(http.MethodPost, "/v1/files/upload", &body)
+			req.Header.Set("Content-Type", form.FormDataContentType())
+			req.Header.Set("Language", tc.language)
+			if tc.unknownLength {
+				req.ContentLength = -1
+			}
+			recorder := httptest.NewRecorder()
+			s.ServeHTTP(recorder, req)
+			var result struct {
+				Code    int             `json:"code"`
+				Message string          `json:"message"`
+				Data    json.RawMessage `json:"data"`
+			}
+			if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
+				t.Fatalf("响应不是统一 JSON 格式，状态码 %d，响应 %q：%v", recorder.Code, recorder.Body.String(), err)
+			}
+			if recorder.Code != tc.status || result.Code != tc.code || result.Message != tc.message || string(result.Data) != tc.data {
+				t.Fatalf("响应不符合预期，状态码 %d，响应 %s", recorder.Code, recorder.Body.String())
+			}
+		})
+	}
+}
 
 // TestTaskRoutesRegistered 验证任务、奖励、账号和设备的关键接口均已注册。
 func TestTaskRoutesRegistered(t *testing.T) {

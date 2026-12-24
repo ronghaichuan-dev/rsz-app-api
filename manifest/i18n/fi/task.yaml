@@ -64,6 +64,7 @@ administrator can only remove members: "Järjestelmänvalvoja voi vain poistaa j
 invalid file url: "Virheellinen tiedosto-URL"
 unsupported file type: "Tiedostotyyppiä ei tueta"
 file size exceeds limit: "Tiedoston koko ylittää rajan"
+request body too large: "Pyynnön rungon koko ylittää sallitun rajan"
 member is not in your current circle: "Jäsen ei ole nykyisessä ympyrässäsi"
 "task completed notice": "%s suoritti tehtävän"
 "member completed task": "%s suoritti tehtävän: %s"

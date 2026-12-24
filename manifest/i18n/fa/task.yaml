@@ -64,6 +64,7 @@ administrator can only remove members: "مدیر فقط میتواند اعضا 
 invalid file url: "آدرس فایل نامعتبر است"
 unsupported file type: "نوع فایل پشتیبانی نمیشود"
 file size exceeds limit: "حجم فایل از حد مجاز فراتر رفته است"
+request body too large: "حجم بدنهٔ درخواست از حد مجاز فراتر رفته است"
 member is not in your current circle: "عضو در حلقه فعلی شما نیست"
 "task completed notice": "%s وظیفهای را تکمیل کرد"
 "member completed task": "%s وظیفه را تکمیل کرد: %s"

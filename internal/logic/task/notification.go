@@ -95,7 +95,7 @@ func insertNotification(ctx context.Context, tx gdb.TX, userId, circleId uint64,
 // 设备令牌在进入队列时做快照，后续换令牌不影响已入队消息。
 func enqueuePushDeliveries(ctx context.Context, tx gdb.TX, userId, circleId uint64, title, content, notifyType, referenceId string) error {
 	// 推送未启用时直接跳过，避免主业务写入时产生无谓的设备表查询。
-	if !loadAPNsConfig(ctx).Enabled {
+	if !taskFirebasePushEnabled(ctx) {
 		return nil
 	}
 	setting, err := tx.Model(consts.TaskUserSettingTable).Ctx(ctx).
@@ -110,23 +110,15 @@ func enqueuePushDeliveries(ctx context.Context, tx gdb.TX, userId, circleId uint
 	// Where("device_token", "<>", "") 会被拼成 `device_token` = '<>' 且参数个数不匹配，
 	// 触发数据库操作错误。这里用 WhereNot 生成标准的 column != ?。
 	devices, err := tx.Model(consts.TaskDeviceNotificationTable).Ctx(ctx).
+		Fields("device_id,platform,device_token,task_enabled,reward_enabled,member_enabled").
 		Where("user_id", userId).
 		Where("authorized", 1).
 		WhereNot("device_token", "").
 		All()
-	if err != nil {
+	if err != nil || len(devices) == 0 {
 		return err
 	}
-	payload, err := json.Marshal(map[string]any{
-		"aps": map[string]any{
-			"alert": map[string]string{"title": title, "body": content},
-			"sound": "default",
-			"badge": 1,
-		},
-		"notifyType":  notifyType,
-		"circleId":    circleId,
-		"referenceId": referenceId,
-	})
+	payload, err := json.Marshal(taskPushData(notifyType, circleId, referenceId))
 	if err != nil {
 		return err
 	}
@@ -146,7 +138,7 @@ func enqueuePushDeliveries(ctx context.Context, tx gdb.TX, userId, circleId uint
 			"title":        title,
 			"content":      content,
 			"payload":      string(payload),
-			"status":       "pending",
+			"status":       consts.TaskPushStatusPending,
 			"created_at":   now,
 		}).Insert(); err != nil {
 			return err

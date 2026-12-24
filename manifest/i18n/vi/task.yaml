@@ -64,6 +64,7 @@ administrator can only remove members: "Quản trị viên chỉ có thể xóa 
 invalid file url: "URL tệp không hợp lệ"
 unsupported file type: "Loại tệp không được hỗ trợ"
 file size exceeds limit: "Kích thước tệp vượt quá giới hạn"
+request body too large: "Kích thước phần thân yêu cầu vượt quá giới hạn cho phép"
 member is not in your current circle: "Thành viên không có trong nhóm hiện tại của bạn"
 "task completed notice": "%s đã hoàn thành một nhiệm vụ"
 "member completed task": "%s đã hoàn thành nhiệm vụ: %s"

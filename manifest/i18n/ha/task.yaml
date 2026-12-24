@@ -64,6 +64,7 @@ administrator can only remove members: "Mai gudanarwa zai iya cire mambobi kawai
 invalid file url: "Hanyar fayil mara inganci"
 unsupported file type: "Nau'in fayil ba a goyon bayansa ba"
 file size exceeds limit: "Girman fayil ya wuce iyaka"
+request body too large: "Girman abin da ke cikin buƙatar ya wuce iyaka"
 member is not in your current circle: "Memba ba a cikin da'irarka ta yanzu ba"
 "task completed notice": "%s ya kammala aiki"
 "member completed task": "%s ya kammala aiki: %s"

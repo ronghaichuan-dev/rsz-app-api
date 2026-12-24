@@ -85,9 +85,8 @@ type (
 		// NotifyDueSoonTasks 扫描截止时间前 1 小时内仍未完成的任务，通知管理员"任务即将过期"。
 		// 每个 occurrence 只提醒一次（按 notification 表的 notify_type+reference_id 去重）。
 		NotifyDueSoonTasks(ctx context.Context) error
-		// DispatchPushDeliveries 扫描待发推送并派发。
-		// 未配置 APNs、非 iOS 平台或空令牌直接标记跳过，避免无限重试；
-		// 网络/服务端错误保留 pending 并按 attempts 限制重试次数。
+		// DispatchPushDeliveries 批量扫描待发通知并通过 FCM 派发。
+		// 推送停用或 Firebase 初始化失败时保留待发记录，发送失败按错误类型处理。
 		DispatchPushDeliveries(ctx context.Context) error
 		// SendTaskReminders 扫描到达提醒时间的待完成任务实例，给被分配成员写一条通知。
 		// 由 server 层 cron 每分钟调用；remind_sent 用 CAS 保证多副本下只发送一次。

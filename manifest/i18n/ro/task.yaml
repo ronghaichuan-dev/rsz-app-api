@@ -64,6 +64,7 @@ administrator can only remove members: "Administratorul poate doar elimina membr
 invalid file url: "URL-ul fișierului este invalid"
 unsupported file type: "Tip de fișier neacceptat"
 file size exceeds limit: "Dimensiunea fișierului depășește limita"
+request body too large: "Dimensiunea corpului cererii depășește limita"
 member is not in your current circle: "Membrul nu este în cercul dumneavoastră actual"
 "task completed notice": "%s a finalizat o sarcină"
 "member completed task": "%s a finalizat sarcina: %s"

@@ -64,6 +64,7 @@ administrator can only remove members: "Az adminisztrátor csak tagokat távolí
 invalid file url: "Érvénytelen fájl URL"
 unsupported file type: "Nem támogatott fájltípus"
 file size exceeds limit: "A fájl mérete meghaladja a korlátot"
+request body too large: "A kérés törzsének mérete meghaladja a megengedett határt"
 member is not in your current circle: "A tag nincs a jelenlegi körében"
 "task completed notice": "%s befejezett egy feladatot"
 "member completed task": "%s befejezte a feladatot: %s"

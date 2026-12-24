@@ -1,20 +1,18 @@
 package task
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/pem"
-	"math/big"
-	"strings"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	firebase "firebase.google.com/go/v4"
+	"firebase.google.com/go/v4/messaging"
 	"github.com/gogf/gf/v2/container/gvar"
 	"github.com/gogf/gf/v2/database/gdb"
+	"google.golang.org/api/option"
 
 	"rslytics-app-api/internal/consts"
 )
@@ -145,37 +143,69 @@ func TestLedgerDateRangeTimezone(t *testing.T) {
 	}
 }
 
-func TestAPNsProviderTokenSignature(t *testing.T) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
+// TestFirebasePushDelivery 验证通过 Admin SDK 发送的消息和 FCM 结果对应的队列状态。
+func TestFirebasePushDelivery(t *testing.T) {
+	tests := []struct {
+		name       string
+		httpStatus int
+		response   string
+		wantStatus string
+	}{
+		{"发送成功", http.StatusOK, `{"name":"projects/test-project/messages/1"}`, consts.TaskPushStatusSent},
+		{"令牌失效", http.StatusNotFound, `{"error":{"status":"NOT_FOUND","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}`, consts.TaskPushStatusSkipped},
+		{"消息无效", http.StatusBadRequest, `{"error":{"status":"INVALID_ARGUMENT"}}`, consts.TaskPushStatusFailed},
+		{"项目权限错误", http.StatusForbidden, `{"error":{"status":"PERMISSION_DENIED"}}`, ""},
 	}
-	der, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	privateKey := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
-	token, err := apnsProviderToken(apnsConfig{
-		Topic:      "com.example.kidtask",
-		KeyID:      "KEY123",
-		TeamID:     "TEAM123",
-		PrivateKey: privateKey,
-	})
-	if err != nil {
-		t.Fatalf("generate token failed: %v", err)
-	}
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		t.Fatalf("jwt parts=%d, want 3", len(parts))
-	}
-	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil || len(signature) != 64 {
-		t.Fatalf("invalid signature: %v len=%d", err, len(signature))
-	}
-	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	if !ecdsa.Verify(&key.PublicKey, digest[:],
-		new(big.Int).SetBytes(signature[:32]), new(big.Int).SetBytes(signature[32:])) {
-		t.Fatal("ES256 signature verification failed")
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost || r.URL.Path != "/v1/projects/test-project/messages:send" {
+					t.Errorf("FCM 请求地址错误：%s %s", r.Method, r.URL.Path)
+				}
+				var body struct {
+					Message messaging.Message `json:"message"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Errorf("解析 FCM 请求失败：%v", err)
+				}
+				m := body.Message
+				if m.Token != "device-token" || m.Notification == nil || m.Notification.Title != "任务提醒" || m.Notification.Body != "快到期了" {
+					t.Errorf("FCM 消息内容错误：%+v", m)
+				}
+				if m.Data["notifyType"] != "task_due_soon" || m.Data["circleId"] != "9007199254740993" || m.Data["referenceId"] != "task-42" {
+					t.Errorf("FCM 自定义数据错误：%v", m.Data)
+				}
+				if m.APNS == nil || m.APNS.Payload == nil || m.APNS.Payload.Aps == nil ||
+					m.APNS.Payload.Aps.Sound != "default" || m.APNS.Payload.Aps.Badge == nil || *m.APNS.Payload.Aps.Badge != 1 {
+					t.Errorf("iOS 提示音或角标错误：%+v", m.APNS)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.httpStatus)
+				_, _ = io.WriteString(w, tc.response)
+			}))
+			defer server.Close()
+			app, err := firebase.NewApp(t.Context(), &firebase.Config{ProjectID: "test-project"},
+				option.WithEndpoint(server.URL+"/v1"), option.WithoutAuthentication())
+			if err != nil {
+				t.Fatal(err)
+			}
+			client, err := app.Messaging(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			message := newTaskPushMessage(gdb.Record{
+				"device_token": gvar.New("device-token"),
+				"title":        gvar.New("任务提醒"),
+				"content":      gvar.New("快到期了"),
+				"notify_type":  gvar.New("task_due_soon"),
+				"circle_id":    gvar.New(uint64(9007199254740993)),
+				"reference_id": gvar.New("task-42"),
+			})
+			_, err = client.Send(t.Context(), message)
+			if status, _ := taskPushOutcome(err, 1); status != tc.wantStatus {
+				t.Errorf("派发状态为 %q，预期 %q，FCM 错误：%v", status, tc.wantStatus, err)
+			}
+		})
 	}
 }
 

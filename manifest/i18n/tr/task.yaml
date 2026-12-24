@@ -64,6 +64,7 @@ administrator can only remove members: "Yönetici yalnızca üyeleri çıkarabil
 invalid file url: "Geçersiz dosya URL'si"
 unsupported file type: "Desteklenmeyen dosya türü"
 file size exceeds limit: "Dosya boyutu sınırı aşıyor"
+request body too large: "İstek gövdesinin boyutu izin verilen sınırı aşıyor"
 member is not in your current circle: "Üye mevcut çevrenizde değil"
 "task completed notice": "%s bir görevi tamamladı"
 "member completed task": "%s görevi tamamladı: %s"

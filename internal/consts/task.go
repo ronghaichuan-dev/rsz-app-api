@@ -154,6 +154,15 @@ const (
 	// TaskNotifyDailyReminder 表示服务端按用户时区发送的每日提醒。
 	TaskNotifyDailyReminder = "daily_reminder"
 
+	// TaskPushStatusPending 表示等待派发或重试。
+	TaskPushStatusPending = "pending"
+	// TaskPushStatusSent 表示 Firebase 已接受消息。
+	TaskPushStatusSent = "sent"
+	// TaskPushStatusFailed 表示派发失败且不再重试。
+	TaskPushStatusFailed = "failed"
+	// TaskPushStatusSkipped 表示设备缺少有效的注册令牌。
+	TaskPushStatusSkipped = "skipped"
+
 	// 奖励列表回传给指定成员的兑换状态。
 	// TaskRedeemAvailable 表示可以立即兑换。
 	TaskRedeemAvailable = "available"

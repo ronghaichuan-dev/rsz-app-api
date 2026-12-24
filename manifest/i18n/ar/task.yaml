@@ -64,6 +64,7 @@ administrator can only remove members: "يمكن للمسؤول إزالة ال�
 invalid file url: "رابط الملف غير صالح"
 unsupported file type: "نوع الملف غير مدعوم"
 file size exceeds limit: "حجم الملف يتجاوز الحد المسموح"
+request body too large: "حجم محتوى الطلب يتجاوز الحد المسموح به"
 member is not in your current circle: "العضو ليس في دائرتك الحالية"
 "task completed notice": "أكمل %s مهمة"
 "member completed task": "أكمل %s المهمة: %s"

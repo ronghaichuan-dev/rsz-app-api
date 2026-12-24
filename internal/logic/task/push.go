@@ -1,186 +1,163 @@
 package task
 
 import (
-	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
+	"errors"
 	"fmt"
-	"io"
-	"net/http"
-	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
+	firebase "firebase.google.com/go/v4"
+	"firebase.google.com/go/v4/errorutils"
+	"firebase.google.com/go/v4/messaging"
+	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/frame/g"
 
-	v1 "rslytics-app-api/internal/api/task/v1"
 	"rslytics-app-api/internal/consts"
 	"rslytics-app-api/internal/utils"
 )
 
 const (
-	pushStatusPending  = "pending"
-	pushStatusSent     = "sent"
-	pushStatusFailed   = "failed"
-	pushStatusSkipped  = "skipped"
-	pushMaxAttempts    = 5
-	pushDispatchLimit  = 100
-	apnsProductionHost = "https://api.push.apple.com"
-	apnsSandboxHost    = "https://api.sandbox.push.apple.com"
+	pushMaxAttempts   = 5
+	pushDispatchLimit = 100
+	pushSendTimeout   = 10 * time.Second
 )
 
-// apnsConfig 是 APNs 服务商凭据。密钥为 Apple .p8 PKCS#8 EC 私钥原文。
-type apnsConfig struct {
-	Enabled    bool
-	Topic      string
-	KeyID      string
-	TeamID     string
-	PrivateKey string
-	Sandbox    bool
-}
-
-// DispatchPushDeliveries 扫描待发推送并派发。
-// 未配置 APNs、非 iOS 平台或空令牌直接标记跳过，避免无限重试；
-// 网络/服务端错误保留 pending 并按 attempts 限制重试次数。
+// DispatchPushDeliveries 批量扫描待发通知并通过 FCM 派发。
+// 推送停用或 Firebase 初始化失败时保留待发记录，发送失败按错误类型处理。
 func (s *sTask) DispatchPushDeliveries(ctx context.Context) error {
-	cfg := loadAPNsConfig(ctx)
-	records, err := utils.TaskDB(ctx).Model(consts.TaskPushDeliveryTable).Ctx(ctx).
-		Where("status", pushStatusPending).
+	if !taskFirebasePushEnabled(ctx) {
+		return nil
+	}
+	db := utils.TaskDB(ctx)
+	records, err := db.Model(consts.TaskPushDeliveryTable).Ctx(ctx).
+		Fields("id,user_id,device_id,device_token,notify_type,circle_id,reference_id,title,content,attempts").
+		Where("status", consts.TaskPushStatusPending).
 		WhereLT("attempts", pushMaxAttempts).
-		Order("id ASC").Limit(pushDispatchLimit).All()
-	if err != nil {
+		Order("created_at ASC,id ASC").Limit(pushDispatchLimit).All()
+	if err != nil || len(records) == 0 {
 		return err
 	}
+	app, err := firebase.NewApp(ctx, &firebase.Config{
+		ProjectID: strings.TrimSpace(g.Cfg().MustGet(ctx, "push.firebase.projectId", "").String()),
+	})
+	if err != nil {
+		return fmt.Errorf("初始化 Firebase 应用失败: %w", err)
+	}
+	client, err := app.Messaging(ctx)
+	if err != nil {
+		return fmt.Errorf("初始化 Firebase 推送客户端失败: %w", err)
+	}
 	for _, record := range records {
-		id := record["id"].Uint64()
-		status, lastError := pushStatusSkipped, ""
-		switch {
-		case !cfg.Enabled:
-			lastError = "apns is not configured"
-		case strings.ToLower(record["platform"].String()) != v1.DevicePlatformIOS:
-			lastError = "platform does not support apns"
-		case strings.TrimSpace(record["device_token"].String()) == "":
-			lastError = "device token is empty"
-		default:
-			status, lastError = dispatchOneAPNs(ctx, cfg,
-				record["device_token"].String(), []byte(record["payload"].String()))
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-		data := map[string]any{
-			"last_error": lastError,
-			"attempts":   record["attempts"].Int() + 1,
+		message := newTaskPushMessage(record)
+		status, lastError := consts.TaskPushStatusSkipped, "设备令牌为空"
+		if message.Token != "" {
+			sendCtx, cancel := context.WithTimeout(ctx, pushSendTimeout)
+			_, sendErr := client.Send(sendCtx, message)
+			cancel()
+			status, lastError = taskPushOutcome(sendErr, record["attempts"].Int()+1)
+			if status == "" {
+				return errors.New(lastError)
+			}
+			if messaging.IsUnregistered(sendErr) {
+				if err = removeUnregisteredPushToken(ctx, db, record, lastError); err != nil {
+					return err
+				}
+				continue
+			}
 		}
-		if status == pushStatusSent {
-			data["status"] = pushStatusSent
-			data["sent_at"] = utils.NowUnix()
-		} else if status == pushStatusSkipped ||
-			(status == pushStatusFailed && record["attempts"].Int()+1 >= pushMaxAttempts) {
-			data["status"] = status
-		}
-		if _, err = utils.TaskDB(ctx).Model(consts.TaskPushDeliveryTable).Ctx(ctx).
-			Where("id", id).Data(data).Update(); err != nil {
+		if err = updatePushDelivery(db.Model(consts.TaskPushDeliveryTable).Ctx(ctx), record, status, lastError); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// dispatchOneAPNs 发送一条 APNs 请求，返回派发状态与错误描述。
-func dispatchOneAPNs(ctx context.Context, cfg apnsConfig, deviceToken string, payload []byte) (string, string) {
-	jwt, err := apnsProviderToken(cfg)
-	if err != nil {
-		return pushStatusFailed, err.Error()
-	}
-	host := apnsProductionHost
-	if cfg.Sandbox {
-		host = apnsSandboxHost
-	}
-	endpoint := host + "/3/device/" + url.PathEscape(deviceToken)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
-	if err != nil {
-		return pushStatusFailed, err.Error()
-	}
-	req.Header.Set("authorization", "bearer "+jwt)
-	req.Header.Set("apns-topic", cfg.Topic)
-	req.Header.Set("apns-push-type", "alert")
-	req.Header.Set("apns-priority", "10")
-	req.Header.Set("content-type", "application/json")
-
-	client := &http.Client{Timeout: 10 * time.Second}
-	response, err := client.Do(req)
-	if err != nil {
-		return pushStatusFailed, err.Error()
-	}
-	defer response.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(response.Body, 1024))
-	if response.StatusCode == http.StatusOK {
-		return pushStatusSent, ""
-	}
-	return pushStatusFailed, fmt.Sprintf("apns status %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
+// taskFirebasePushEnabled 读取 task 服务的 Firebase 推送开关。
+func taskFirebasePushEnabled(ctx context.Context) bool {
+	return g.Cfg().MustGet(ctx, "push.firebase.enabled", false).Bool()
 }
 
-// loadAPNsConfig 从配置读取 APNs 参数；enabled 为 false 时不尝试发送。
-func loadAPNsConfig(ctx context.Context) apnsConfig {
-	return apnsConfig{
-		Enabled:    g.Cfg().MustGet(ctx, "push.apns.enabled", false).Bool(),
-		Topic:      g.Cfg().MustGet(ctx, "push.apns.topic", "").String(),
-		KeyID:      g.Cfg().MustGet(ctx, "push.apns.keyId", "").String(),
-		TeamID:     g.Cfg().MustGet(ctx, "push.apns.teamId", "").String(),
-		PrivateKey: g.Cfg().MustGet(ctx, "push.apns.privateKey", "").String(),
-		Sandbox:    g.Cfg().MustGet(ctx, "push.apns.sandbox", false).Bool(),
+// taskPushData 生成 FCM 自定义数据，圈子编号使用十进制字符串表示。
+func taskPushData(notifyType string, circleId uint64, referenceId string) map[string]string {
+	return map[string]string{
+		"notifyType":  notifyType,
+		"circleId":    strconv.FormatUint(circleId, 10),
+		"referenceId": referenceId,
 	}
 }
 
-// apnsProviderToken 生成 APNs 所需的 ES256 provider authentication JWT。
-func apnsProviderToken(cfg apnsConfig) (string, error) {
-	if cfg.Topic == "" || cfg.KeyID == "" || cfg.TeamID == "" || cfg.PrivateKey == "" {
-		return "", fmt.Errorf("apns credentials are incomplete")
+// newTaskPushMessage 从通知快照构造跨平台消息，并保留 iOS 的提示音和角标。
+func newTaskPushMessage(record gdb.Record) *messaging.Message {
+	badge := 1
+	return &messaging.Message{
+		Token: strings.TrimSpace(record["device_token"].String()),
+		Notification: &messaging.Notification{
+			Title: record["title"].String(),
+			Body:  record["content"].String(),
+		},
+		Data: taskPushData(record["notify_type"].String(), record["circle_id"].Uint64(), record["reference_id"].String()),
+		APNS: &messaging.APNSConfig{
+			Payload: &messaging.APNSPayload{
+				Aps: &messaging.Aps{Sound: "default", Badge: &badge},
+			},
+		},
 	}
-	key, err := parseAPNsPrivateKey(cfg.PrivateKey)
-	if err != nil {
-		return "", err
-	}
-	headerBytes, err := json.Marshal(map[string]string{"alg": "ES256", "kid": cfg.KeyID})
-	if err != nil {
-		return "", err
-	}
-	claimsBytes, err := json.Marshal(map[string]any{"iss": cfg.TeamID, "iat": time.Now().Unix()})
-	if err != nil {
-		return "", err
-	}
-	signingInput := base64.RawURLEncoding.EncodeToString(headerBytes) + "." +
-		base64.RawURLEncoding.EncodeToString(claimsBytes)
-	digest := sha256.Sum256([]byte(signingInput))
-	r, s, err := ecdsa.Sign(rand.Reader, key, digest[:])
-	if err != nil {
-		return "", err
-	}
-	signature := make([]byte, 64)
-	r.FillBytes(signature[:32])
-	s.FillBytes(signature[32:])
-	return signingInput + "." + base64.RawURLEncoding.EncodeToString(signature), nil
 }
 
-// parseAPNsPrivateKey 兼容 PKCS#8（.p8）与 SEC1 EC 私钥 PEM。
-func parseAPNsPrivateKey(raw string) (*ecdsa.PrivateKey, error) {
-	block, _ := pem.Decode([]byte(strings.TrimSpace(raw)))
-	if block == nil {
-		return nil, fmt.Errorf("apns private key is not valid PEM")
+// taskPushOutcome 将 SDK 错误映射为队列状态，空状态表示共享凭据错误，应暂停本批派发。
+func taskPushOutcome(err error, attempts int) (status, lastError string) {
+	switch {
+	case err == nil:
+		return consts.TaskPushStatusSent, ""
+	case messaging.IsUnregistered(err):
+		return consts.TaskPushStatusSkipped, "FCM 注册令牌已失效"
+	case messaging.IsSenderIDMismatch(err):
+		return consts.TaskPushStatusFailed, "FCM 注册令牌与项目不匹配"
+	case messaging.IsInvalidArgument(err) || errorutils.IsInvalidArgument(err):
+		return consts.TaskPushStatusFailed, "FCM 消息参数无效"
+	case messaging.IsThirdPartyAuthError(err):
+		lastError = "FCM 平台推送凭据无效"
+	case errorutils.IsUnauthenticated(err) || errorutils.IsPermissionDenied(err) || errorutils.IsNotFound(err):
+		return "", "FCM 项目或服务端凭据配置错误"
+	case messaging.IsQuotaExceeded(err) || errorutils.IsResourceExhausted(err):
+		lastError = "FCM 推送配额已达上限"
+	case errors.Is(err, context.DeadlineExceeded):
+		lastError = "FCM 发送超时"
+	default:
+		lastError = "FCM 发送失败"
 	}
-	if parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes); err == nil {
-		if key, ok := parsed.(*ecdsa.PrivateKey); ok && key.Curve == elliptic.P256() {
-			return key, nil
+	if attempts >= pushMaxAttempts {
+		return consts.TaskPushStatusFailed, lastError
+	}
+	return consts.TaskPushStatusPending, lastError
+}
+
+// removeUnregisteredPushToken 原子跳过失效投递并清理原令牌，避免清掉客户端已刷新登记的令牌。
+func removeUnregisteredPushToken(ctx context.Context, db gdb.DB, record gdb.Record, lastError string) error {
+	return db.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		if _, err := tx.Model(consts.TaskDeviceNotificationTable).Ctx(ctx).
+			Where("user_id", record["user_id"].Uint64()).Where("device_id", record["device_id"].String()).
+			Where("CAST(device_token AS BINARY) = ?", record["device_token"].String()).
+			Data(gdb.Map{"device_token": "", "updated_at": utils.NowUnix()}).Update(); err != nil {
+			return err
 		}
-		return nil, fmt.Errorf("apns private key must be P-256 ECDSA")
+		return updatePushDelivery(tx.Model(consts.TaskPushDeliveryTable).Ctx(ctx), record, consts.TaskPushStatusSkipped, lastError)
+	})
+}
+
+// updatePushDelivery 记录发送结果，防止并发调度覆盖已经更新的投递状态。
+func updatePushDelivery(model *gdb.Model, record gdb.Record, status, lastError string) error {
+	attempts := record["attempts"].Int()
+	data := gdb.Map{"status": status, "attempts": attempts + 1, "last_error": lastError}
+	if status == consts.TaskPushStatusSent {
+		data["sent_at"] = utils.NowUnix()
 	}
-	if key, err := x509.ParseECPrivateKey(block.Bytes); err == nil && key.Curve == elliptic.P256() {
-		return key, nil
-	}
-	return nil, fmt.Errorf("apns private key must be P-256 ECDSA")
+	_, err := model.Where("id", record["id"].Uint64()).
+		Where("status", consts.TaskPushStatusPending).Where("attempts", attempts).Data(data).Update()
+	return err
 }

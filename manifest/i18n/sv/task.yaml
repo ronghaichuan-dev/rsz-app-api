@@ -64,6 +64,7 @@ administrator can only remove members: "Administratör kan bara ta bort medlemma
 invalid file url: "Ogiltig fil-URL"
 unsupported file type: "Filtyp stöds inte"
 file size exceeds limit: "Filstorleken överskrider gränsen"
+request body too large: "Storleken på begärans innehåll överskrider gränsen"
 member is not in your current circle: "Medlemmen finns inte i din nuvarande cirkel"
 "task completed notice": "%s slutförde en uppgift"
 "member completed task": "%s slutförde uppgiften: %s"

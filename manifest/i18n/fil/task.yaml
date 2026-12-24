@@ -64,6 +64,7 @@ administrator can only remove members: "Ang administrator ay maaari lamang magta
 invalid file url: "Invalid na file url"
 unsupported file type: "Hindi suportadong file type"
 file size exceeds limit: "Lumampas sa limit ang laki ng file"
+request body too large: "Lumampas sa limitasyon ang laki ng nilalaman ng kahilingan"
 member is not in your current circle: "Ang miyembro ay wala sa iyong kasalukuyang circle"
 "task completed notice": "Nakumpleto ni %s ang isang task"
 "member completed task": "Nakumpleto ni %s ang task: %s"

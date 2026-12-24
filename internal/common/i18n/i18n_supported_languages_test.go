@@ -17,7 +17,10 @@ func TestAllSupportedLanguages(t *testing.T) {
 	Init()
 	const completionDateKey = "only today's tasks can be completed"
 	const englishCompletionDateMessage = "Only today's tasks can be completed"
+	const requestBodyLimitKey = "request body too large"
+	const englishRequestBodyLimitMessage = "Request body is too large"
 	completionDateError := gerror.NewCode(gcode.CodeInvalidParameter, completionDateKey)
+	requestBodyLimitError := gerror.NewCode(gcode.CodeInvalidRequest, requestBodyLimitKey)
 	for lang := range consts.SupportedLanguages {
 		ctx := gi18n.WithLanguage(context.Background(), lang)
 		ok := T(ctx, "OK")
@@ -32,6 +35,11 @@ func TestAllSupportedLanguages(t *testing.T) {
 		if completionDateMessage == "" || completionDateMessage == completionDateKey ||
 			(lang != consts.LanguageEnglish && completionDateMessage == englishCompletionDateMessage) {
 			t.Errorf("%s: task completion date error not translated, got %q", lang, completionDateMessage)
+		}
+		requestBodyLimitMessage := ErrorMessage(ctx, requestBodyLimitError)
+		if requestBodyLimitMessage == "" || requestBodyLimitMessage == requestBodyLimitKey ||
+			(lang != consts.LanguageEnglish && requestBodyLimitMessage == englishRequestBodyLimitMessage) {
+			t.Errorf("%s: 请求体超限文案未翻译，实际为 %q", lang, requestBodyLimitMessage)
 		}
 		validation := T(ctx, "gf.gvalid.rule.required")
 		if validation == "" || !strings.Contains(validation, "{field}") {

@@ -64,6 +64,7 @@ administrator can only remove members: "অ্যাডমিনিস্ট্�
 invalid file url: "অবৈধ ফাইল URL"
 unsupported file type: "অসমর্থিত ফাইল ধরন"
 file size exceeds limit: "ফাইলের আকার সীমা অতিক্রম করেছে"
+request body too large: "অনুরোধের মূল অংশের আকার অনুমোদিত সীমা ছাড়িয়েছে"
 member is not in your current circle: "সদস্য আপনার বর্তমান সার্কেলে নেই"
 "task completed notice": "%s একটি কাজ সম্পন্ন করেছে"
 "member completed task": "%s কাজ সম্পন্ন করেছে: %s"

@@ -64,6 +64,7 @@ administrator can only remove members: "ایڈمنسٹریٹر صرف ارکان
 invalid file url: "غلط فائل URL"
 unsupported file type: "فائل کی قسم قابلِ حمایت نہیں"
 file size exceeds limit: "فائل کا سائز حد سے تجاوز کر گیا"
+request body too large: "درخواست کے مواد کا حجم مقررہ حد سے زیادہ ہے"
 member is not in your current circle: "رکن آپ کے موجودہ سرکل میں نہیں"
 "task completed notice": "%s نے ایک کام مکمل کیا"
 "member completed task": "%s نے کام مکمل کیا: %s"

@@ -64,6 +64,7 @@ administrator can only remove members: "Әкімші тек мүшелерді �
 invalid file url: "Жарамсыз файл URL мекенжайы"
 unsupported file type: "Қолдау көрсетілмейтін файл түрі"
 file size exceeds limit: "Файл өлшемі шектен асады"
+request body too large: "Сұрау денесінің өлшемі рұқсат етілген шектен асады"
 member is not in your current circle: "Мүше ағымдағы шеңберіңізде жоқ"
 "task completed notice": "%s бір тапсырманы орындады"
 "member completed task": "%s тапсырманы орындады: %s"

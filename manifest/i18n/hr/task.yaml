@@ -64,6 +64,7 @@ administrator can only remove members: "Administrator može samo uklanjati član
 invalid file url: "Nevažeći URL datoteke"
 unsupported file type: "Nepodržana vrsta datoteke"
 file size exceeds limit: "Veličina datoteke prelazi ograničenje"
+request body too large: "Veličina tijela zahtjeva prelazi ograničenje"
 member is not in your current circle: "Član nije u vašem trenutnom krugu"
 "task completed notice": "%s je završio zadatak"
 "member completed task": "%s je završio zadatak: %s"

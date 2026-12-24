@@ -64,6 +64,7 @@ administrator can only remove members: "Ο διαχειριστής μπορεί
 invalid file url: "Μη έγκυρη διεύθυνση URL αρχείου"
 unsupported file type: "Μη υποστηριζόμενος τύπος αρχείου"
 file size exceeds limit: "Το μέγεθος του αρχείου υπερβαίνει το όριο"
+request body too large: "Το μέγεθος του σώματος του αιτήματος υπερβαίνει το όριο"
 member is not in your current circle: "Το μέλος δεν είναι στον τρέχοντα κύκλο σας"
 "task completed notice": "Ο/Η %s ολοκλήρωσε μια εργασία"
 "member completed task": "Ο/Η %s ολοκλήρωσε την εργασία: %s"

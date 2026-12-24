@@ -64,6 +64,7 @@ administrator can only remove members: "నిర్వాహకుడు సభ
 invalid file url: "చెల్లని ఫైల్ URL"
 unsupported file type: "ఫైల్ రకం మద్దతు లేదు"
 file size exceeds limit: "ఫైల్ పరిమాణం పరిమితిని మించిపోయింది"
+request body too large: "అభ్యర్థనలోని ప్రధాన భాగం పరిమాణం అనుమతించిన పరిమితిని మించింది"
 member is not in your current circle: "సభ్యుడు మీ ప్రస్తుత సర్కిల్ లో లేడు"
 "task completed notice": "%s ఒక పని పూర్తి చేశారు"
 "member completed task": "%s పని పూర్తి చేశారు: %s"

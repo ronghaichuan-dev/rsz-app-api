@@ -64,6 +64,7 @@ administrator can only remove members: "L'amministratore può rimuovere solo i m
 invalid file url: "URL del file non valido"
 unsupported file type: "Tipo di file non supportato"
 file size exceeds limit: "Le dimensioni del file superano il limite"
+request body too large: "Le dimensioni del corpo della richiesta superano il limite"
 member is not in your current circle: "Il membro non è nel tuo cerchio attuale"
 "task completed notice": "%s ha completato un'attività"
 "member completed task": "%s ha completato l'attività: %s"

@@ -16,6 +16,9 @@ import (
 	"rslytics-app-api/internal/service"
 )
 
+// defaultRequestBodyLimit 为 10 MiB 图片及 multipart 表单字段预留空间。
+const defaultRequestBodyLimit = 12 * 1024 * 1024
+
 // swaggerUITemplate 是本地化的 Swagger UI 页面。
 // GoFrame 默认模板从 cdn.redoc.ly 加载 Redoc 脚本，国内网络下加载缓慢甚至失败，
 // 导致页面空白。这里改用随服务分发的本地脚本，保证文档即时可用。
@@ -70,6 +73,10 @@ var Main = gcmd.Command{
 		commoni18n.Init()
 
 		s := g.Server("task")
+		if g.Cfg().MustGet(ctx, "server.clientMaxBodySize") == nil &&
+			g.Cfg().MustGet(ctx, "server.task.clientMaxBodySize") == nil {
+			s.SetClientMaxBodySize(defaultRequestBodyLimit)
+		}
 		// 本地化 Swagger UI：提供 Redoc 静态脚本并使用自定义模板，避免依赖外部 CDN。
 		s.AddStaticPath("/swagger-assets", "manifest/static")
 		s.SetSwaggerUITemplate(swaggerUITemplate)
@@ -108,7 +115,7 @@ var Main = gcmd.Command{
 		}, "task-daily-reminder"); err != nil {
 			return err
 		}
-		// 推送派发：把站内通知对应的 APNs 负载按设备令牌发出。
+		// 推送派发：通过 Firebase Cloud Messaging 将站内通知发送到登记的设备。
 		if _, err := gcron.AddSingleton(ctx, "0 * * * * *", func(cronCtx context.Context) {
 			if err := service.Task().DispatchPushDeliveries(cronCtx); err != nil {
 				glog.Warningf(cronCtx, "push dispatch cron failed: %v", err)

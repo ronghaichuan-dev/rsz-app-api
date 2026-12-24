@@ -64,6 +64,7 @@ administrator can only remove members: "Správca môže iba odstraňovať členo
 invalid file url: "Neplatná adresa URL súboru"
 unsupported file type: "Nepodporovaný typ súboru"
 file size exceeds limit: "Veľkosť súboru presahuje limit"
+request body too large: "Veľkosť tela požiadavky presahuje limit"
 member is not in your current circle: "Člen nie je vo vašom aktuálnom kruhu"
 "task completed notice": "%s dokončil úlohu"
 "member completed task": "%s dokončil úlohu: %s"

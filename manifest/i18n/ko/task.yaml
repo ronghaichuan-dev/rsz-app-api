@@ -64,6 +64,7 @@ administrator can only remove members: "관리자는 일반 멤버만 제거할 
 invalid file url: "파일 URL이 유효하지 않습니다"
 unsupported file type: "지원하지 않는 파일 형식입니다"
 file size exceeds limit: "파일 크기가 제한을 초과했습니다"
+request body too large: "요청 본문 크기가 허용 한도를 초과했습니다"
 member is not in your current circle: "해당 멤버가 현재 서클에 없습니다"
 "task completed notice": "%s이 작업을 완료했습니다"
 "member completed task": "%s가 작업 완료: %s"

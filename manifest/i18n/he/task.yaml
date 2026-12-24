@@ -64,6 +64,7 @@ administrator can only remove members: "מנהל יכול רק להסיר חבר
 invalid file url: "כתובת קובץ לא חוקית"
 unsupported file type: "סוג קובץ לא נתמך"
 file size exceeds limit: "גודל הקובץ חורג מהמגבלה"
+request body too large: "גודל גוף הבקשה חורג מהמגבלה"
 member is not in your current circle: "החבר אינו במעגל הנוכחי שלך"
 "task completed notice": "%s השלים משימה"
 "member completed task": "%s השלים משימה: %s"

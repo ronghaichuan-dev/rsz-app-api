@@ -96,6 +96,12 @@ go run ./cmd/kids -e test
 APP_ENV=prod go run ./cmd/kids
 ```
 
+## Task 设备推送
+
+Task 使用 Firebase Admin SDK 发送 iOS、Android 和 Web 通知。在当前环境的 task 配置中设置 `push.firebase.enabled: true` 和 `push.firebase.projectId`。服务使用 Google 应用默认凭据，可为运行环境绑定具有 FCM 发送权限的服务账号，或将 `GOOGLE_APPLICATION_CREDENTIALS` 指向挂载到运行环境中的服务账号 JSON 文件。
+
+客户端通过 `PUT /v1/devices/notification` 登记对应 Firebase 项目的 FCM 注册令牌，并在令牌刷新后重新提交。旧版 iOS 客户端切换后也需要重新登记。iOS 推送需要在 Firebase 控制台为对应应用配置 APNs 凭据。收到的推送附带字符串类型的 `notifyType`、`circleId` 和 `referenceId`。
+
 ## 示例接口
 
 `admin` 默认监听 `:8001`：

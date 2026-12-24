@@ -64,6 +64,7 @@ administrator can only remove members: "ผู้ดูแลระบบสา�
 invalid file url: "URL ไฟล์ไม่ถูกต้อง"
 unsupported file type: "ประเภทไฟล์ไม่ได้รับการรองรับ"
 file size exceeds limit: "ขนาดไฟล์เกินขีดจำกัด"
+request body too large: "ขนาดเนื้อหาของคำขอเกินขีดจำกัดที่อนุญาต"
 member is not in your current circle: "สมาชิกไม่ได้อยู่ในวงกลมปัจจุบันของคุณ"
 "task completed notice": "%s ทำงานเสร็จแล้ว"
 "member completed task": "%s ทำงานเสร็จ: %s"

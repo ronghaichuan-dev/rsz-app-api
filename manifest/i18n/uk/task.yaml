@@ -64,6 +64,7 @@ administrator can only remove members: "Адміністратор може ли
 invalid file url: "Недійсний URL файлу"
 unsupported file type: "Непідтримуваний тип файлу"
 file size exceeds limit: "Розмір файлу перевищує обмеження"
+request body too large: "Розмір тіла запиту перевищує допустиму межу"
 member is not in your current circle: "Учасника немає у вашому поточному колі"
 "task completed notice": "%s завершив завдання"
 "member completed task": "%s завершив завдання: %s"

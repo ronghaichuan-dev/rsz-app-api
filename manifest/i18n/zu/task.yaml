@@ -64,6 +64,7 @@ administrator can only remove members: "Umlawuli angakwazi ukususa amalungu kuph
 invalid file url: "I-URL yefayela engavumelekile"
 unsupported file type: "Uhlobo lwefayela olungasekelwe"
 file size exceeds limit: "Usayizi wefayela udlule umkhawulo"
+request body too large: "Usayizi wokuqukethwe kwesicelo udlula umkhawulo"
 member is not in your current circle: "Ilungu alikho esondweni lakho lamanje"
 "task completed notice": "%s uqedele umsebenzi"
 "member completed task": "%s uqedele umsebenzi: %s"

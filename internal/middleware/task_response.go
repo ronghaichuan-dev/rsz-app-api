@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gogf/gf/v2/errors/gcode"
@@ -13,7 +14,18 @@ import (
 // TaskResponse 为 task 微服务输出统一 code/message/data 响应信封。
 func TaskResponse(r *ghttp.Request) {
 	r.Middleware.Next()
-	if r.Response.BufferLength() > 0 || r.Response.BytesWritten() > 0 {
+	if r.Response.BytesWritten() > 0 {
+		return
+	}
+	err := r.GetError()
+	var bodyLimitError *http.MaxBytesError
+	if errors.As(err, &bodyLimitError) {
+		// GoFrame 会先把解析异常写入响应缓冲区，改用统一的 413 响应。
+		r.Response.ClearBuffer()
+		r.Response.WriteHeader(http.StatusRequestEntityTooLarge)
+		err = gerror.NewCode(gcode.CodeInvalidRequest, "request body too large")
+	}
+	if r.Response.BufferLength() > 0 {
 		return
 	}
 	mediaType := r.Response.Header().Get("Content-Type")
@@ -22,7 +34,6 @@ func TaskResponse(r *ghttp.Request) {
 	}
 
 	var (
-		err  = r.GetError()
 		res  = r.GetHandlerResponse()
 		code = gerror.Code(err)
 		msg  string
