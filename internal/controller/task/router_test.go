@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/util/guid"
 
 	v1 "rslytics-app-api/internal/api/task/v1"
@@ -19,7 +21,7 @@ import (
 	"rslytics-app-api/internal/middleware"
 )
 
-// TestTaskUploadRequestBodyLimit 验证文件路由会正常绑定限额以内的请求，并为超限的 multipart 请求返回本地化的 413。
+// TestTaskUploadRequestBodyLimit 验证上传请求体超限时返回本地化的上传错误，其他路由仍返回 413。
 func TestTaskUploadRequestBodyLimit(t *testing.T) {
 	commoni18n.Init()
 	s := g.Server(guid.S())
@@ -27,8 +29,13 @@ func TestTaskUploadRequestBodyLimit(t *testing.T) {
 	s.SetDumpRouterMap(false)
 	s.SetClientMaxBodySize(1024)
 	s.Use(middleware.I18n, middleware.TaskResponse)
-	s.Group("/v1").Bind(func(_ context.Context, req *v1.FileUploadReq) (int64, error) {
+	group := s.Group("/v1")
+	group.Bind(func(_ context.Context, req *v1.FileUploadReq) (int64, error) {
 		return req.File.Size, nil
+	})
+	group.POST("/other", func(r *ghttp.Request) {
+		_, err := io.Copy(io.Discard, r.Body)
+		r.SetError(err)
 	})
 	if err := s.Start(); err != nil {
 		t.Fatal(err)
@@ -37,6 +44,7 @@ func TestTaskUploadRequestBodyLimit(t *testing.T) {
 
 	for _, tc := range []struct {
 		name          string
+		path          string
 		language      string
 		fileSize      int
 		unknownLength bool
@@ -45,9 +53,10 @@ func TestTaskUploadRequestBodyLimit(t *testing.T) {
 		message       string
 		data          string
 	}{
-		{"正常上传", "en", 128, false, http.StatusOK, gcode.CodeOK.Code(), "OK", "128"},
-		{"中文超限", "zh-CN", 1024, false, http.StatusRequestEntityTooLarge, gcode.CodeInvalidRequest.Code(), "请求体大小超出限制", "null"},
-		{"英文超限且无长度", "en", 1024, true, http.StatusRequestEntityTooLarge, gcode.CodeInvalidRequest.Code(), "Request body is too large", "null"},
+		{"正常上传", "/v1/files/upload", "en", 128, false, http.StatusOK, gcode.CodeOK.Code(), "OK", "128"},
+		{"中文超限", "/v1/files/upload", "zh-CN", 1024, false, http.StatusOK, gcode.CodeInvalidRequest.Code(), "文件大小超出限制", "null"},
+		{"英文超限且无长度", "/v1/files/upload", "en", 1024, true, http.StatusOK, gcode.CodeInvalidRequest.Code(), "File size exceeds limit", "null"},
+		{"其他路由超限", "/v1/other", "zh-CN", 1024, false, http.StatusRequestEntityTooLarge, gcode.CodeInvalidRequest.Code(), "请求体大小超出限制", "null"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var body bytes.Buffer
@@ -66,7 +75,7 @@ func TestTaskUploadRequestBodyLimit(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			req := httptest.NewRequest(http.MethodPost, "/v1/files/upload", &body)
+			req := httptest.NewRequest(http.MethodPost, tc.path, &body)
 			req.Header.Set("Content-Type", form.FormDataContentType())
 			req.Header.Set("Language", tc.language)
 			if tc.unknownLength {

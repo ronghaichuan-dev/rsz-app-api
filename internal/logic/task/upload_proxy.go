@@ -31,6 +31,10 @@ func (s *sTask) UploadFile(ctx context.Context, in v1.FileUploadReq) (*v1.FileUp
 	if in.File == nil {
 		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "file is required")
 	}
+	size := in.File.Size
+	if size > maxUploadFileSize {
+		return nil, gerror.NewCode(gcode.CodeInvalidRequest, consts.TaskUploadSizeExceeded)
+	}
 
 	// 校验用途、成员归属和当日上传次数。
 	usageType := strings.TrimSpace(in.UsageType)
@@ -46,14 +50,13 @@ func (s *sTask) UploadFile(ctx context.Context, in v1.FileUploadReq) (*v1.FileUp
 		return nil, err
 	}
 
-	// 校验文件类型与大小。
+	// 校验文件类型并拒绝空文件。
 	contentType := strings.ToLower(strings.TrimSpace(in.File.Header.Get("Content-Type")))
 	if !allowedImageType(contentType) {
 		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "unsupported file type")
 	}
-	size := in.File.Size
-	if size <= 0 || size > maxUploadFileSize {
-		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "file size exceeds limit")
+	if size <= 0 {
+		return nil, gerror.NewCode(gcode.CodeInvalidParameter, consts.TaskUploadSizeExceeded)
 	}
 
 	// 生成对象键：<service>/<usageType>/<uuid><ext>，按服务和用途分层，全局唯一。

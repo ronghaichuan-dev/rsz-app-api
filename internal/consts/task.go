@@ -13,6 +13,13 @@ const (
 	TaskIdempotencyStarAdjust = "star_adjust"
 )
 
+const (
+	// TaskFileUploadRoute 是 task 后端代理上传图片的完整路由。
+	TaskFileUploadRoute = "/v1/files/upload"
+	// TaskUploadSizeExceeded 是上传大小超出限制的翻译键。
+	TaskUploadSizeExceeded = "file size exceeds limit"
+)
+
 // task 数据库表名常量。
 const (
 	// TaskAccountTable 是 task 账号表名。

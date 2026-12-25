@@ -7,8 +7,8 @@ import (
 
 // FileUploadReq 是后端代理上传图片的请求（multipart/form-data）。
 type FileUploadReq struct {
-	g.Meta    `path:"/files/upload" method:"post" mime:"multipart/form-data" tags:"任务积分文件" summary:"上传图片（后端代理，OSS或本地）"`
-	File      *ghttp.UploadFile `json:"file" type:"file" dc:"图片文件，字段名file，仅jpeg/png/webp/heic/heif，上限10MB"`
+	g.Meta    `path:"/files/upload" method:"post" mime:"multipart/form-data" tags:"任务积分文件" summary:"上传图片（后端代理，OSS或本地）" dc:"单张图片超过 10 MiB，或整个 multipart 请求体超过服务端上限（默认 12 MiB）时，统一返回 HTTP 200，业务码 66，中文提示为「文件大小超出限制」。"`
+	File      *ghttp.UploadFile `json:"file" type:"file" dc:"图片文件，字段名file，仅jpeg/png/webp/heic/heif，上限 10 MiB"`
 	UsageType string            `json:"usageType" v:"required|in:avatar,task_photo,reward" dc:"用途：avatar头像/task_photo任务照片/reward奖励照片"`
 	MemberId  uint64            `json:"memberId" dc:"关联圈内成员编号，0表示不关联"`
 }

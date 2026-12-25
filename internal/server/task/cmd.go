@@ -44,6 +44,7 @@ const swaggerUITemplate = `<!DOCTYPE html>
 					<tr><td style="border:1px solid #c7dceb;padding:6px">61</td><td style="border:1px solid #c7dceb;padding:6px">未授权或无操作权限</td><td style="border:1px solid #c7dceb;padding:6px">令牌缺失、无效或过期；不是圈子成员或角色权限不足</td></tr>
 					<tr><td style="border:1px solid #c7dceb;padding:6px">64</td><td style="border:1px solid #c7dceb;padding:6px">未知错误</td><td style="border:1px solid #c7dceb;padding:6px">未识别的 HTTP 错误状态兜底</td></tr>
 					<tr><td style="border:1px solid #c7dceb;padding:6px">65</td><td style="border:1px solid #c7dceb;padding:6px">资源不存在</td><td style="border:1px solid #c7dceb;padding:6px">任务、成员、奖励、圈子等资源未找到</td></tr>
+					<tr><td style="border:1px solid #c7dceb;padding:6px">66</td><td style="border:1px solid #c7dceb;padding:6px">无效请求</td><td style="border:1px solid #c7dceb;padding:6px">图片上传时，单张图片超过 10 MiB 或整个 multipart 请求体超过服务端上限（默认 12 MiB），均返回 HTTP 200，提示「文件大小超出限制」</td></tr>
 				</tbody>
 			</table>
 			<div style="margin-top:8px">各请求字段的合法取值见下方参数表；错误响应的 <code>data</code> 通常为 <code>null</code>。</div>

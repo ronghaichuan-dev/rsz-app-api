@@ -9,6 +9,7 @@ import (
 	"github.com/gogf/gf/v2/net/ghttp"
 
 	commoni18n "rslytics-app-api/internal/common/i18n"
+	"rslytics-app-api/internal/consts"
 )
 
 // TaskResponse 为 task 微服务输出统一 code/message/data 响应信封。
@@ -20,10 +21,14 @@ func TaskResponse(r *ghttp.Request) {
 	err := r.GetError()
 	var bodyLimitError *http.MaxBytesError
 	if errors.As(err, &bodyLimitError) {
-		// GoFrame 会先把解析异常写入响应缓冲区，改用统一的 413 响应。
+		// 用统一响应替换 GoFrame 缓冲的解析异常，图片上传沿用文件超限的业务错误。
 		r.Response.ClearBuffer()
-		r.Response.WriteHeader(http.StatusRequestEntityTooLarge)
-		err = gerror.NewCode(gcode.CodeInvalidRequest, "request body too large")
+		status, message := http.StatusRequestEntityTooLarge, "request body too large"
+		if r.Method == http.MethodPost && r.Router != nil && r.Router.Uri == consts.TaskFileUploadRoute {
+			status, message = http.StatusOK, consts.TaskUploadSizeExceeded
+		}
+		r.Response.WriteHeader(status)
+		err = gerror.NewCode(gcode.CodeInvalidRequest, message)
 	}
 	if r.Response.BufferLength() > 0 {
 		return

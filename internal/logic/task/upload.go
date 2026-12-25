@@ -199,7 +199,7 @@ func validateUploadFile(in v1.FileRegisterReq) error {
 		return gerror.NewCode(gcode.CodeInvalidParameter, "unsupported file type")
 	}
 	if in.FileSize == 0 || in.FileSize > maxUploadFileSize {
-		return gerror.NewCode(gcode.CodeInvalidParameter, "file size exceeds limit")
+		return gerror.NewCode(gcode.CodeInvalidParameter, consts.TaskUploadSizeExceeded)
 	}
 	return nil
 }

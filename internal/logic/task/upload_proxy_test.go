@@ -1,11 +1,36 @@
 package task
 
 import (
+	"context"
 	"mime"
+	"mime/multipart"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gogf/gf/v2/errors/gcode"
+	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/gogf/gf/v2/net/ghttp"
+
+	v1 "rslytics-app-api/internal/api/task/v1"
+	"rslytics-app-api/internal/consts"
 )
+
+// TestUploadFileSizeLimit 验证图片尺寸超过上限时返回统一业务错误，无需查询上传配额。
+func TestUploadFileSizeLimit(t *testing.T) {
+	ctx := context.WithValue(context.Background(), consts.CtxUserIdKey, uint64(1))
+	input := v1.FileUploadReq{
+		UsageType: consts.TaskUploadUsageAvatar,
+		File: &ghttp.UploadFile{FileHeader: &multipart.FileHeader{
+			Header: map[string][]string{"Content-Type": {"image/jpeg"}},
+			Size:   maxUploadFileSize + 1,
+		}},
+	}
+	output, err := (&sTask{}).UploadFile(ctx, input)
+	if output != nil || gerror.Code(err) != gcode.CodeInvalidRequest || err.Error() != consts.TaskUploadSizeExceeded {
+		t.Fatalf("图片超限响应不符合预期，结果 %v，错误 %v", output, err)
+	}
+}
 
 // TestBuildUploadObjectKey 验证图片对象键与清理规则使用相同的命名约定。
 func TestBuildUploadObjectKey(t *testing.T) {
