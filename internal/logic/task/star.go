@@ -209,19 +209,14 @@ func (s *sTask) GetStarRanking(ctx context.Context, in v1.StarRankingReq) (*v1.S
 	return &v1.StarRankingOutput{Total: int(total), List: items}, nil
 }
 
-// starBalanceFloor 返回变动后允许的最低余额，惩罚、冲正和加星允许使用有符号 INT 的负数范围。
-func starBalanceFloor(amount int, changeType string) int {
-	switch changeType {
-	case consts.TaskLedgerTaskCancel, consts.TaskLedgerTaskReset, consts.TaskLedgerTaskPenalty:
-		return math.MinInt32
-	case consts.TaskLedgerRewardExchange:
-		return 0
-	default:
-		if amount > 0 {
-			return math.MinInt32
-		}
+// starBalanceFloor 返回变动后允许的最低余额。
+// 仅奖励兑换禁止扣成负数；手工调整、任务冲正和超时惩罚均允许负余额，
+// 以有符号 INT 最小值为下限防止数据库越界，后续加星可逐步补回。
+func starBalanceFloor(changeType string) int {
+	if changeType == consts.TaskLedgerRewardExchange {
 		return 0
 	}
+	return math.MinInt32
 }
 
 // changeStarBalance 在事务内按变动类型原子更新余额并写入流水，返回变动后余额。
@@ -240,7 +235,7 @@ func changeStarBalance(ctx context.Context, tx gdb.TX, memberId uint64, amount i
 
 	// 2. 原子增减并校验对应类型的余额下限。
 	updateSQL := fmt.Sprintf("UPDATE %s SET balance=balance+?, version=version+1 WHERE member_id=? AND balance+?>=?", consts.TaskStarBalanceTable)
-	result, err := tx.Exec(updateSQL, amount, memberId, amount, starBalanceFloor(amount, changeType))
+	result, err := tx.Exec(updateSQL, amount, memberId, amount, starBalanceFloor(changeType))
 	if err != nil {
 		return 0, err
 	}
