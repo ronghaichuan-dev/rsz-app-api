@@ -20,11 +20,19 @@ type MemberDetailOutput struct {
 
 // MemberListOutput 是圈子成员列表业务输出。
 type MemberListOutput struct {
-	List       []MemberListItem `json:"list" dc:"当前页成员列表（全部，兼容旧前端）"`
-	Managed    []MemberListItem `json:"managed" dc:"当前页管理角色成员（所有者及管理员，兼容历史所有者成员记录）"`
-	Members    []MemberListItem `json:"members" dc:"当前页普通成员"`
-	HasMore    bool             `json:"hasMore" dc:"是否还有下一页"`
-	NextOffset int              `json:"nextOffset" dc:"下一页偏移量；hasMore=false时为0"`
+	Owner      MemberOwnerProfile `json:"owner" dc:"圈子创建者当前资料；创建者没有成员记录时仍会单独返回"`
+	List       []MemberListItem   `json:"list" dc:"当前页成员列表（全部，兼容旧前端）"`
+	Managed    []MemberListItem   `json:"managed" dc:"当前页管理角色成员（兼容历史所有者成员记录；创建者资料始终见owner）"`
+	Members    []MemberListItem   `json:"members" dc:"当前页普通成员"`
+	HasMore    bool               `json:"hasMore" dc:"是否还有下一页"`
+	NextOffset int                `json:"nextOffset" dc:"下一页偏移量；hasMore=false时为0"`
+}
+
+// MemberOwnerProfile 是圈子创建者的当前账号资料，不依赖成员关系记录。
+type MemberOwnerProfile struct {
+	DisplayName string `json:"displayName" dc:"创建者展示名称"`
+	AvatarUrl   string `json:"avatarUrl" dc:"创建者头像地址"`
+	AvatarStyle string `json:"avatarStyle" dc:"创建者虚拟形象样式"`
 }
 
 // MemberListItem 是成员列表项。

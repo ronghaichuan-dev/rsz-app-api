@@ -26,6 +26,10 @@ func (s *sTask) ListMembers(ctx context.Context, req *v1.MemberListReq) (*v1.Mem
 		}
 		return nil, gerror.NewCode(gcode.CodeNotAuthorized, "not a member of this circle")
 	}
+	owner, err := memberListOwnerProfile(ctx, req.CircleId)
+	if err != nil {
+		return nil, err
+	}
 	// 一次 JOIN 取出余额，避免按成员逐个查询（member_id 在余额表上有唯一索引，不会产生重复行）。
 	model := utils.TaskDB(ctx).Model(consts.TaskCircleMemberTable+" m").Unscoped().Ctx(ctx).
 		LeftJoin(consts.TaskAccountTable+" a", "a.id = m.user_id AND a.deleted_at = 0").
@@ -44,6 +48,7 @@ func (s *sTask) ListMembers(ctx context.Context, req *v1.MemberListReq) (*v1.Mem
 	}
 	records, hasMore, nextOffset := utils.PageSlice(records, limit, offset)
 	out := &v1.MemberListOutput{
+		Owner:      owner,
 		List:       make([]v1.MemberListItem, 0, len(records)),
 		Managed:    make([]v1.MemberListItem, 0),
 		Members:    make([]v1.MemberListItem, 0),
@@ -69,6 +74,32 @@ func (s *sTask) ListMembers(ctx context.Context, req *v1.MemberListReq) (*v1.Mem
 		}
 	}
 	return out, nil
+}
+
+// memberListOwnerProfile 读取圈子创建者账号当前资料，并兼容历史 owner 成员档案。
+func memberListOwnerProfile(ctx context.Context, circleId uint64) (v1.MemberOwnerProfile, error) {
+	ownerRole := "'" + consts.TaskRoleOwner + "'"
+	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleTable+" c").Ctx(ctx).
+		LeftJoin(consts.TaskAccountTable+" a", "a.id = c.owner_user_id AND a.deleted_at = 0").
+		LeftJoin(consts.TaskCircleMemberTable+" m", "m.circle_id = c.id AND m.user_id = c.owner_user_id AND m.role = "+ownerRole+" AND m.status = 1 AND m.deleted_at = 0").
+		Fields("CASE WHEN a.id IS NOT NULL THEN a.display_name ELSE COALESCE(m.display_name,'') END AS display_name,"+
+			"CASE WHEN a.id IS NOT NULL THEN a.avatar_url ELSE COALESCE(m.avatar_url,'') END AS avatar_url,"+
+			"CASE WHEN a.id IS NOT NULL THEN a.avatar_style ELSE COALESCE(m.avatar_style,'') END AS avatar_style").
+		Where("c.id", circleId).
+		Where("c.status", 1).
+		Where("c.deleted_at", 0).
+		One()
+	if err != nil {
+		return v1.MemberOwnerProfile{}, err
+	}
+	if record.IsEmpty() {
+		return v1.MemberOwnerProfile{}, gerror.NewCode(gcode.CodeNotFound, "circle not found")
+	}
+	return v1.MemberOwnerProfile{
+		DisplayName: record["display_name"].String(),
+		AvatarUrl:   record["avatar_url"].String(),
+		AvatarStyle: record["avatar_style"].String(),
+	}, nil
 }
 
 // GetMemberDetail 查询圈子内成员详情，仅圈子有效成员可查看，历史所有者资料实时读取账号表。
