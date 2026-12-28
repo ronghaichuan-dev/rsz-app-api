@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/frame/g"
 
+	v1 "rslytics-app-api/internal/api/task/v1"
 	"rslytics-app-api/internal/consts"
 	"rslytics-app-api/internal/utils"
 )
@@ -32,7 +34,7 @@ func (s *sTask) DispatchPushDeliveries(ctx context.Context) error {
 	}
 	db := utils.TaskDB(ctx)
 	records, err := db.Model(consts.TaskPushDeliveryTable).Ctx(ctx).
-		Fields("id,user_id,device_id,device_token,notify_type,circle_id,reference_id,title,content,attempts").
+		Fields("id,user_id,device_id,platform,device_token,notify_type,circle_id,reference_id,title,content,payload,attempts").
 		Where("status", consts.TaskPushStatusPending).
 		WhereLT("attempts", pushMaxAttempts).
 		Order("created_at ASC,id ASC").Limit(pushDispatchLimit).All()
@@ -91,22 +93,36 @@ func taskPushData(notifyType string, circleId uint64, referenceId string) map[st
 	}
 }
 
-// newTaskPushMessage 从通知快照构造跨平台消息，并保留 iOS 的提示音和角标。
+// taskPushDataFromRecord 优先读取入队时保存的数据负载，并兼容升级前的待发记录。
+func taskPushDataFromRecord(record gdb.Record) map[string]string {
+	data := make(map[string]string)
+	if err := json.Unmarshal([]byte(record["payload"].String()), &data); err == nil && len(data) > 0 {
+		return data
+	}
+	return taskPushData(record["notify_type"].String(), record["circle_id"].Uint64(), record["reference_id"].String())
+}
+
+// newTaskPushMessage 按设备平台构造推送；Android 只接收 data，其他平台保留通知展示。
 func newTaskPushMessage(record gdb.Record) *messaging.Message {
-	badge := 1
-	return &messaging.Message{
+	message := &messaging.Message{
 		Token: strings.TrimSpace(record["device_token"].String()),
-		Notification: &messaging.Notification{
-			Title: record["title"].String(),
-			Body:  record["content"].String(),
-		},
-		Data: taskPushData(record["notify_type"].String(), record["circle_id"].Uint64(), record["reference_id"].String()),
-		APNS: &messaging.APNSConfig{
-			Payload: &messaging.APNSPayload{
-				Aps: &messaging.Aps{Sound: "default", Badge: &badge},
-			},
+		Data:  taskPushDataFromRecord(record),
+	}
+	if strings.EqualFold(strings.TrimSpace(record["platform"].String()), v1.DevicePlatformAndroid) {
+		return message
+	}
+
+	badge := 1
+	message.Notification = &messaging.Notification{
+		Title: record["title"].String(),
+		Body:  record["content"].String(),
+	}
+	message.APNS = &messaging.APNSConfig{
+		Payload: &messaging.APNSPayload{
+			Aps: &messaging.Aps{Sound: "default", Badge: &badge},
 		},
 	}
+	return message
 }
 
 // taskPushOutcome 将 SDK 错误映射为队列状态，空状态表示共享凭据错误，应暂停本批派发。

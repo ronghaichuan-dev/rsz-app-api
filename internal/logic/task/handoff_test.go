@@ -172,7 +172,8 @@ func TestFirebasePushDelivery(t *testing.T) {
 				if m.Token != "device-token" || m.Notification == nil || m.Notification.Title != "任务提醒" || m.Notification.Body != "快到期了" {
 					t.Errorf("FCM 消息内容错误：%+v", m)
 				}
-				if m.Data["notifyType"] != "task_due_soon" || m.Data["circleId"] != "9007199254740993" || m.Data["referenceId"] != "task-42" {
+				if m.Data["notificationId"] != "393" || m.Data["notifyType"] != "task_due_soon" ||
+					m.Data["circleId"] != "9007199254740993" || m.Data["referenceId"] != "task-42" {
 					t.Errorf("FCM 自定义数据错误：%v", m.Data)
 				}
 				if m.APNS == nil || m.APNS.Payload == nil || m.APNS.Payload.Aps == nil ||
@@ -195,17 +196,40 @@ func TestFirebasePushDelivery(t *testing.T) {
 			}
 			message := newTaskPushMessage(gdb.Record{
 				"device_token": gvar.New("device-token"),
+				"platform":     gvar.New("ios"),
 				"title":        gvar.New("任务提醒"),
 				"content":      gvar.New("快到期了"),
 				"notify_type":  gvar.New("task_due_soon"),
 				"circle_id":    gvar.New(uint64(9007199254740993)),
 				"reference_id": gvar.New("task-42"),
+				"payload":      gvar.New(`{"notificationId":"393","notifyType":"task_due_soon","circleId":"9007199254740993","referenceId":"task-42"}`),
 			})
 			_, err = client.Send(t.Context(), message)
 			if status, _ := taskPushOutcome(err, 1); status != tc.wantStatus {
 				t.Errorf("派发状态为 %q，预期 %q，FCM 错误：%v", status, tc.wantStatus, err)
 			}
 		})
+	}
+}
+
+// TestAndroidPushMessageIsDataOnly 验证 Android 推送不携带通知展示字段。
+func TestAndroidPushMessageIsDataOnly(t *testing.T) {
+	message := newTaskPushMessage(gdb.Record{
+		"device_token": gvar.New("android-device-token"),
+		"platform":     gvar.New("android"),
+		"title":        gvar.New("任务提醒"),
+		"content":      gvar.New("快到期了"),
+		"notify_type":  gvar.New("task_due_soon"),
+		"circle_id":    gvar.New(uint64(42)),
+		"reference_id": gvar.New("task-42"),
+		"payload":      gvar.New(`{"notificationId":"393","notifyType":"task_due_soon","circleId":"42","referenceId":"task-42"}`),
+	})
+	if message.Notification != nil || message.APNS != nil {
+		t.Fatalf("Android data-only 消息包含平台通知字段：%+v", message)
+	}
+	if message.Token != "android-device-token" || message.Data["notificationId"] != "393" || message.Data["notifyType"] != "task_due_soon" ||
+		message.Data["circleId"] != "42" || message.Data["referenceId"] != "task-42" {
+		t.Fatalf("Android data-only 消息内容错误：%+v", message)
 	}
 }
 
