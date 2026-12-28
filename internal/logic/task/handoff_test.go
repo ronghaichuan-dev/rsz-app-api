@@ -143,6 +143,23 @@ func TestLedgerDateRangeTimezone(t *testing.T) {
 	}
 }
 
+// TestTaskPushCategory 验证任务发布和重置只使用任务通知开关。
+func TestTaskPushCategory(t *testing.T) {
+	for _, notifyType := range []string{consts.TaskNotifyTaskAdded, consts.TaskNotifyTaskResetByManager} {
+		t.Run(notifyType, func(t *testing.T) {
+			device := gdb.Record{"task_enabled": gvar.New(1), "member_enabled": gvar.New(0)}
+			if !deviceCategoryEnabled(device, notifyType) {
+				t.Fatal("任务通知已开启，应当推送")
+			}
+			device["task_enabled"] = gvar.New(0)
+			device["member_enabled"] = gvar.New(1)
+			if deviceCategoryEnabled(device, notifyType) {
+				t.Fatal("任务通知已关闭，不应推送")
+			}
+		})
+	}
+}
+
 // TestFirebasePushDelivery 验证通过 Admin SDK 发送的消息和 FCM 结果对应的队列状态。
 func TestFirebasePushDelivery(t *testing.T) {
 	tests := []struct {

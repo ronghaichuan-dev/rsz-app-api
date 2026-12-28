@@ -52,7 +52,7 @@ type (
 		// 通过 task_daily_reminder_delivery 的唯一索引保证多副本部署下幂等。
 		SendDailyReminders(ctx context.Context) error
 		// SaveDeviceNotification 登记或更新当前账号的设备令牌与推送偏好。
-		// 同一 user_id + device_id 重复提交按更新处理；字段按全量覆盖语义生效。
+		// 首次登记使用数据库默认值，重复登记仅更新请求中提供的设置。
 		SaveDeviceNotification(ctx context.Context, in v1.DeviceNotificationSaveReq) (*v1.DeviceNotificationSaveOutput, error)
 		// DeleteDeviceNotification 解绑设备令牌：直接删除登记行，后续事件不再入队。
 		// 重复解绑按成功处理（幂等）。

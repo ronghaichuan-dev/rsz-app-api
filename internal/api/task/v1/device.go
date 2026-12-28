@@ -12,16 +12,16 @@ const (
 )
 
 // DeviceNotificationSaveReq 是登记或更新设备令牌请求。
-// 同一账号同一 deviceId 重复提交按更新处理；deviceToken 为空表示仅更新偏好。
+// 重复登记时保留未提交的设置；首次登记时未提交的分类开关默认开启。
 type DeviceNotificationSaveReq struct {
 	g.Meta        `path:"/devices/notification" method:"put" tags:"任务积分设备" summary:"登记或更新设备推送令牌"`
 	DeviceId      string `json:"deviceId" v:"required|max-length:128" dc:"客户端设备编号"`
 	Platform      string `json:"platform" v:"in:,ios,android,web" dc:"平台：ios/android/web"`
-	DeviceToken   string `json:"deviceToken" v:"max-length:512" dc:"Firebase Cloud Messaging 注册令牌；解绑请调用 DELETE 接口"`
-	Authorized    bool   `json:"authorized" dc:"是否已授权通知；false时不发送推送"`
-	TaskEnabled   bool   `json:"taskEnabled" dc:"任务类通知是否推送"`
-	RewardEnabled bool   `json:"rewardEnabled" dc:"奖励类通知是否推送"`
-	MemberEnabled bool   `json:"memberEnabled" dc:"成员类通知是否推送"`
+	DeviceToken   string `json:"deviceToken" v:"max-length:512" dc:"FCM 注册令牌；留空保留已有令牌，解绑请调用 DELETE 接口"`
+	Authorized    *bool  `json:"authorized" dc:"是否已授权通知；省略时保留原设置，首次登记默认未授权"`
+	TaskEnabled   *bool  `json:"taskEnabled" dc:"任务类通知是否推送；省略时保留原设置，首次登记默认开启"`
+	RewardEnabled *bool  `json:"rewardEnabled" dc:"奖励类通知是否推送；省略时保留原设置，首次登记默认开启"`
+	MemberEnabled *bool  `json:"memberEnabled" dc:"成员类通知是否推送；省略时保留原设置，首次登记默认开启"`
 }
 
 // DeviceNotificationSaveOutput 是登记设备令牌业务输出。

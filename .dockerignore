@@ -8,3 +8,5 @@ resource
 dist
 *.md
 config/*/config.dev.yaml
+config/task/firebase-service-account.json
+config/task/*-firebase-adminsdk-*.json

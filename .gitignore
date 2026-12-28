@@ -1,6 +1,8 @@
 docs/
 resource/
 config/*/config.dev.yaml
+config/task/firebase-service-account.json
+config/task/*-firebase-adminsdk-*.json
 .workbuddy/
 logs/
 manifest/k8s/**/secret.yaml

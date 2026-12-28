@@ -13,7 +13,7 @@ import (
 )
 
 // SaveDeviceNotification 登记或更新当前账号的设备令牌与推送偏好。
-// 同一 user_id + device_id 重复提交按更新处理；字段按全量覆盖语义生效。
+// 首次登记使用数据库默认值，重复登记仅更新请求中提供的设置。
 func (s *sTask) SaveDeviceNotification(ctx context.Context, in v1.DeviceNotificationSaveReq) (*v1.DeviceNotificationSaveOutput, error) {
 	userId, err := currentUserId(ctx)
 	if err != nil {
@@ -27,18 +27,32 @@ func (s *sTask) SaveDeviceNotification(ctx context.Context, in v1.DeviceNotifica
 		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "platform must be ios, android or web")
 	}
 	now := utils.NowUnix()
-	_, err = utils.TaskDB(ctx).Model(consts.TaskDeviceNotificationTable).Ctx(ctx).Data(map[string]any{
-		"user_id":        userId,
-		"device_id":      deviceId,
-		"platform":       strings.ToLower(strings.TrimSpace(in.Platform)),
-		"device_token":   strings.TrimSpace(in.DeviceToken),
-		"authorized":     utils.BoolToInt(in.Authorized),
-		"task_enabled":   utils.BoolToInt(in.TaskEnabled),
-		"reward_enabled": utils.BoolToInt(in.RewardEnabled),
-		"member_enabled": utils.BoolToInt(in.MemberEnabled),
-		"created_at":     now,
-		"updated_at":     now,
-	}).Save()
+	data := map[string]any{
+		"user_id":    userId,
+		"device_id":  deviceId,
+		"created_at": now,
+		"updated_at": now,
+	}
+	if platform := strings.ToLower(strings.TrimSpace(in.Platform)); platform != "" {
+		data["platform"] = platform
+	}
+	if token := strings.TrimSpace(in.DeviceToken); token != "" {
+		data["device_token"] = token
+	}
+	if in.Authorized != nil {
+		data["authorized"] = utils.BoolToInt(*in.Authorized)
+	}
+	if in.TaskEnabled != nil {
+		data["task_enabled"] = utils.BoolToInt(*in.TaskEnabled)
+	}
+	if in.RewardEnabled != nil {
+		data["reward_enabled"] = utils.BoolToInt(*in.RewardEnabled)
+	}
+	if in.MemberEnabled != nil {
+		data["member_enabled"] = utils.BoolToInt(*in.MemberEnabled)
+	}
+	_, err = utils.TaskDB(ctx).Model(consts.TaskDeviceNotificationTable).Ctx(ctx).
+		Data(data).OnDuplicateEx("user_id,device_id,created_at").Save()
 	if err != nil {
 		return nil, err
 	}

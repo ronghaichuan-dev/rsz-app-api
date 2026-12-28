@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +16,8 @@ import (
 	"firebase.google.com/go/v4/messaging"
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/os/gcfg"
+	"google.golang.org/api/option"
 
 	v1 "rslytics-app-api/internal/api/task/v1"
 	"rslytics-app-api/internal/consts"
@@ -41,15 +45,9 @@ func (s *sTask) DispatchPushDeliveries(ctx context.Context) error {
 	if err != nil || len(records) == 0 {
 		return err
 	}
-	app, err := firebase.NewApp(ctx, &firebase.Config{
-		ProjectID: strings.TrimSpace(g.Cfg().MustGet(ctx, "push.firebase.projectId", "").String()),
-	})
+	client, err := newTaskFirebaseClient(ctx, g.Cfg())
 	if err != nil {
-		return fmt.Errorf("初始化 Firebase 应用失败: %w", err)
-	}
-	client, err := app.Messaging(ctx)
-	if err != nil {
-		return fmt.Errorf("初始化 Firebase 推送客户端失败: %w", err)
+		return err
 	}
 	for _, record := range records {
 		if err := ctx.Err(); err != nil {
@@ -77,6 +75,53 @@ func (s *sTask) DispatchPushDeliveries(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// newTaskFirebaseClient 使用当前环境的项目 ID 和服务账号初始化 FCM 客户端。
+func newTaskFirebaseClient(ctx context.Context, cfg *gcfg.Config) (*messaging.Client, error) {
+	file, err := taskFirebaseCredentialsFile(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	var options []option.ClientOption
+	if file != "" {
+		options = append(options, option.WithServiceAccountFile(file))
+	}
+	app, err := firebase.NewApp(ctx, &firebase.Config{
+		ProjectID: strings.TrimSpace(cfg.MustGet(ctx, "push.firebase.projectId", "").String()),
+	}, options...)
+	if err != nil {
+		return nil, fmt.Errorf("初始化 Firebase 应用失败: %w", err)
+	}
+	client, err := app.Messaging(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("初始化 Firebase 推送客户端失败: %w", err)
+	}
+	return client, nil
+}
+
+// taskFirebaseCredentialsFile 将相对路径定位到当前配置文件目录，部署环境指定凭据时交给 SDK 读取。
+func taskFirebaseCredentialsFile(ctx context.Context, cfg *gcfg.Config) (string, error) {
+	if os.Getenv("GOOGLE_APPLICATION_CREDENTIALS") != "" {
+		return "", nil
+	}
+	value, err := cfg.Get(ctx, "push.firebase.credentialsFile", "")
+	if err != nil {
+		return "", fmt.Errorf("读取 Firebase 凭据路径配置失败: %w", err)
+	}
+	file := strings.TrimSpace(value.String())
+	if file == "" || filepath.IsAbs(file) {
+		return file, nil
+	}
+	adapter, ok := cfg.GetAdapter().(*gcfg.AdapterFile)
+	if !ok {
+		return "", errors.New("Firebase 凭据使用相对路径时需要文件配置，请设置绝对路径")
+	}
+	configFile, err := adapter.GetFilePath()
+	if err != nil {
+		return "", fmt.Errorf("定位 Firebase 凭据所在配置目录失败: %w", err)
+	}
+	return filepath.Join(filepath.Dir(configFile), file), nil
 }
 
 // taskFirebasePushEnabled 读取 task 服务的 Firebase 推送开关。

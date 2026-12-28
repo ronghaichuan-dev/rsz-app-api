@@ -160,9 +160,9 @@ func enqueuePushDeliveries(ctx context.Context, tx gdb.TX, userId, circleId uint
 func deviceCategoryEnabled(device gdb.Record, notifyType string) bool {
 	var field string
 	switch notifyType {
-	case consts.TaskNotifyTaskCompleted, consts.TaskNotifyTaskDueSoon,
+	case consts.TaskNotifyTaskAdded, consts.TaskNotifyTaskCompleted, consts.TaskNotifyTaskDueSoon,
 		consts.TaskNotifyTaskReminder, consts.TaskNotifyTaskReset,
-		consts.TaskNotifyDailyReminder:
+		consts.TaskNotifyTaskResetByManager, consts.TaskNotifyDailyReminder:
 		field = "task_enabled"
 	case consts.TaskNotifyRewardExchanged, consts.TaskNotifyRewardAdded:
 		field = "reward_enabled"

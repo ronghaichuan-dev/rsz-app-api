@@ -71,3 +71,5 @@ push:
     enabled: false
     # 建议填写当前环境的 Firebase 项目 ID；留空时由 SDK 从运行环境解析。
     projectId: ""
+    # 相对当前配置文件所在目录；环境变量 GOOGLE_APPLICATION_CREDENTIALS 优先。
+    credentialsFile: "firebase-service-account.json"
