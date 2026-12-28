@@ -79,7 +79,7 @@ func (s *sTask) ListMembers(ctx context.Context, req *v1.MemberListReq) (*v1.Mem
 // memberListOwnerProfile 读取圈子创建者账号当前资料，并兼容历史 owner 成员档案。
 func memberListOwnerProfile(ctx context.Context, circleId uint64) (v1.MemberOwnerProfile, error) {
 	ownerRole := "'" + consts.TaskRoleOwner + "'"
-	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleTable+" c").Ctx(ctx).
+	record, err := utils.TaskDB(ctx).Model(consts.TaskCircleTable+" c").Unscoped().Ctx(ctx).
 		LeftJoin(consts.TaskAccountTable+" a", "a.id = c.owner_user_id AND a.deleted_at = 0").
 		LeftJoin(consts.TaskCircleMemberTable+" m", "m.circle_id = c.id AND m.user_id = c.owner_user_id AND m.role = "+ownerRole+" AND m.status = 1 AND m.deleted_at = 0").
 		Fields("CASE WHEN a.id IS NOT NULL THEN a.display_name ELSE COALESCE(m.display_name,'') END AS display_name,"+
