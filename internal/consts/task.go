@@ -161,6 +161,11 @@ const (
 	// TaskNotifyDailyReminder 表示服务端按用户时区发送的每日提醒。
 	TaskNotifyDailyReminder = "daily_reminder"
 
+	// TaskPushCodeTaskDueSoon 表示任务即将过期推送的稳定业务码。
+	TaskPushCodeTaskDueSoon = "1001"
+	// TaskPushCodeTaskAdded 表示新任务通知的稳定业务码。
+	TaskPushCodeTaskAdded = "1002"
+
 	// TaskPushStatusPending 表示等待派发或重试。
 	TaskPushStatusPending = "pending"
 	// TaskPushStatusSent 表示 Firebase 已接受消息。

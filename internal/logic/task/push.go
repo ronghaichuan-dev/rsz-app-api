@@ -86,20 +86,41 @@ func taskFirebasePushEnabled(ctx context.Context) bool {
 
 // taskPushData 生成 FCM 自定义数据，圈子编号使用十进制字符串表示。
 func taskPushData(notifyType string, circleId uint64, referenceId string) map[string]string {
-	return map[string]string{
+	data := map[string]string{
 		"notifyType":  notifyType,
 		"circleId":    strconv.FormatUint(circleId, 10),
 		"referenceId": referenceId,
 	}
+	if code := taskPushBusinessCode(notifyType); code != "" {
+		data["code"] = code
+	}
+	return data
 }
 
 // taskPushDataFromRecord 优先读取入队时保存的数据负载，并兼容升级前的待发记录。
 func taskPushDataFromRecord(record gdb.Record) map[string]string {
 	data := make(map[string]string)
 	if err := json.Unmarshal([]byte(record["payload"].String()), &data); err == nil && len(data) > 0 {
+		if data["code"] == "" {
+			if code := taskPushBusinessCode(data["notifyType"]); code != "" {
+				data["code"] = code
+			}
+		}
 		return data
 	}
 	return taskPushData(record["notify_type"].String(), record["circle_id"].Uint64(), record["reference_id"].String())
+}
+
+// taskPushBusinessCode 返回通知类型对应的稳定业务码，供移动端处理推送事件。
+func taskPushBusinessCode(notifyType string) string {
+	switch notifyType {
+	case consts.TaskNotifyTaskDueSoon:
+		return consts.TaskPushCodeTaskDueSoon
+	case consts.TaskNotifyTaskAdded:
+		return consts.TaskPushCodeTaskAdded
+	default:
+		return ""
+	}
 }
 
 // newTaskPushMessage 按设备平台构造推送；Android 只接收 data，其他平台保留通知展示。
