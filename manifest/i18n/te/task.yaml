@@ -81,6 +81,8 @@ member is not in your current circle: "సభ్యుడు మీ ప్రస
 "member reset task": "%s పని రీసెట్ చేశారు: %s"
 task occurrence is not finished: "పని సంభవం ముగియలేదు"
 circle quota exceeded: "సర్కిల్ కోటా మించిపోయింది"
+circle name already exists: "సమూహం పేరు ఇప్పటికే ఉంది"
+circle name is required: "సమూహం పేరు తప్పనిసరి"
 member quota exceeded: "సభ్యుల కోటా మించిపోయింది"
 "deadlineAt must be Unix seconds": "deadlineAt సెకన్లలో Unix టైమ్ స్టాంప్ గా ఉండాలి (10 అంకెలు)"
 "deadlineAt is required for custom time limit": "కస్టమ్ సమయ పరిమితికి deadlineAt అవసరం"

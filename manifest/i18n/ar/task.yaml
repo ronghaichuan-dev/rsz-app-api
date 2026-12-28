@@ -81,6 +81,8 @@ member is not in your current circle: "العضو ليس في دائرتك ال�
 "member reset task": "%s أعاد تعيين المهمة: %s"
 task occurrence is not finished: "تكرار المهمة لم ينتهِ"
 circle quota exceeded: "تم تجاوز حصة الدوائر"
+circle name already exists: "اسم المجموعة موجود بالفعل"
+circle name is required: "اسم المجموعة مطلوب"
 member quota exceeded: "تم تجاوز حصة الأعضاء"
 "deadlineAt must be Unix seconds": "يجب أن يكون deadlineAt طابع Unix زمنياً بالثواني (10 أرقام)"
 "deadlineAt is required for custom time limit": "deadlineAt مطلوب للحد الزمني المخصص"

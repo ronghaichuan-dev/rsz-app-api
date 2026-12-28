@@ -81,6 +81,8 @@ member is not in your current circle: "წევრი თქვენს მი
 "member reset task": "%s-მა დავალება გადაიტვირთა: %s"
 task occurrence is not finished: "დავალების შემთხვევა არ არის დასრულებული"
 circle quota exceeded: "წრეების ლიმიტი ამოწურულია"
+circle name already exists: "ჯგუფის სახელი უკვე არსებობს"
+circle name is required: "ჯგუფის სახელი სავალდებულოა"
 member quota exceeded: "წევრების ლიმიტი ამოწურულია"
 "deadlineAt must be Unix seconds": "deadlineAt უნდა იყოს Unix დროის ნიშანი წამებში (10 ციფრი)"
 "deadlineAt is required for custom time limit": "მორგებული დროის ლიმიტისთვის საჭიროა deadlineAt"

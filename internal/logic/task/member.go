@@ -245,7 +245,7 @@ func (s *sTask) PreviewInvitation(ctx context.Context, inviteCode string) (*v1.I
 	}, nil
 }
 
-// JoinInvitation 使用邀请码加入圈子（已登录用户）。
+// JoinInvitation 使用邀请码加入圈子（已登录用户），成员重新绑定时同步当前会话对应的账号设备。
 // 与未登录 invite 登录路径共用 resolveInvitationJoin，保持同一套最严校验。
 func (s *sTask) JoinInvitation(ctx context.Context, in v1.InvitationJoinReq) (*v1.InvitationJoinOutput, error) {
 	userId, err := currentUserId(ctx)
@@ -265,6 +265,27 @@ func (s *sTask) JoinInvitation(ctx context.Context, in v1.InvitationJoinReq) (*v
 		joined, err := s.resolveInvitationJoin(ctx, tx, in.InviteCode, userId, displayName)
 		if err != nil {
 			return err
+		}
+		if joined.MemberRebound {
+			deviceId, tokenHash, err := currentSessionDeviceId(ctx, tx, userId)
+			if err != nil {
+				return err
+			}
+			account, err := tx.Model(consts.TaskAccountTable).Ctx(ctx).
+				Where("id", userId).
+				Where("status", consts.TaskAccountStatusActive).
+				Where("deleted_at", 0).LockUpdate().One()
+			if err != nil {
+				return err
+			}
+			if account.IsEmpty() {
+				return gerror.NewCode(gcode.CodeNotAuthorized, "account is not active")
+			}
+			if account["device_id"].String() != deviceId {
+				if err = transferAccountDeviceTx(ctx, tx, account, deviceId, tokenHash); err != nil {
+					return err
+				}
+			}
 		}
 		out = &v1.InvitationJoinOutput{CircleId: joined.CircleId, MemberId: joined.MemberId, Role: joined.Role}
 		return nil

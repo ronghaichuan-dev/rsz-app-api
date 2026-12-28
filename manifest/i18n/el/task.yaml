@@ -81,6 +81,8 @@ member is not in your current circle: "Το μέλος δεν είναι στο�
 "member reset task": "Ο/Η %s επανέφερε την εργασία: %s"
 task occurrence is not finished: "Η εμφάνιση της εργασίας δεν έχει τελειώσει"
 circle quota exceeded: "Υπέρβαση ορίου κύκλων"
+circle name already exists: "Το όνομα της ομάδας υπάρχει ήδη"
+circle name is required: "Απαιτείται όνομα ομάδας"
 member quota exceeded: "Υπέρβαση ορίου μελών"
 "deadlineAt must be Unix seconds": "Το deadlineAt πρέπει να είναι χρονοσφραγίδα Unix σε δευτερόλεπτα (10 ψηφία)"
 "deadlineAt is required for custom time limit": "Απαιτείται το deadlineAt για προσαρμοσμένο χρονικό όριο"

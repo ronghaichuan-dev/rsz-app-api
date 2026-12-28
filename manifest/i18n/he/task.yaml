@@ -81,6 +81,8 @@ member is not in your current circle: "החבר אינו במעגל הנוכחי
 "member reset task": "%s איפס משימה: %s"
 task occurrence is not finished: "הופעת המשימה לא הסתיימה"
 circle quota exceeded: "חרגת מהמכסה למעגלים"
+circle name already exists: "שם הקבוצה כבר קיים"
+circle name is required: "נדרש שם קבוצה"
 member quota exceeded: "חרגת מהמכסה לחברים"
 "deadlineAt must be Unix seconds": "deadlineAt חייב להיות חותמת Unix בשניות (10 ספרות)"
 "deadlineAt is required for custom time limit": "נדרש deadlineAt למגבלת זמן מותאמת"

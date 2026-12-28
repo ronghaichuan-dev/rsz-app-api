@@ -81,6 +81,8 @@ member is not in your current circle: "このメンバーは現在のサーク�
 "member reset task": "%sがタスクをリセット：%s"
 task occurrence is not finished: "タスクが完了していないためリセットできません"
 circle quota exceeded: "サークル数の上限に達しました"
+circle name already exists: "グループ名は既に存在します"
+circle name is required: "グループ名は必須です"
 member quota exceeded: "メンバー数の上限に達しました"
 "deadlineAt must be Unix seconds": "deadlineAtは秒単位のUnixタイムスタンプ(10桁)である必要があります"
 "deadlineAt is required for custom time limit": "カスタム時間制限にはdeadlineAtが必要です"

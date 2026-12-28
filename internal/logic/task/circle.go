@@ -19,22 +19,54 @@ func (s *sTask) CreateCircle(ctx context.Context, in v1.CircleCreateReq) (*v1.Ci
 	if err != nil {
 		return nil, err
 	}
-	// 免费版配额校验（配置开关默认关闭）。
-	if quota := utils.GetTaskQuotaConfig(ctx); quota.Enabled {
-		count, err := utils.TaskDB(ctx).Model(consts.TaskCircleTable).Ctx(ctx).
-			Where("owner_user_id", userId).Where("status", 1).Where("deleted_at", 0).Count()
-		if err != nil {
-			return nil, err
-		}
-		if int(count) >= quota.MaxCircles {
-			return nil, gerror.NewCode(gcode.CodeInvalidParameter, "circle quota exceeded")
-		}
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "circle name is required")
 	}
 	var out *v1.CircleCreateOutput
 	err = utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		// 锁定账号行，使同一用户的并发创建按顺序检查名称和配额。
+		account, err := tx.Model(consts.TaskAccountTable).Ctx(ctx).
+			Fields("id").
+			Where("id", userId).
+			Where("status", consts.TaskAccountStatusActive).
+			Where("deleted_at", 0).LockUpdate().One()
+		if err != nil {
+			return err
+		}
+		if account.IsEmpty() {
+			return gerror.NewCode(gcode.CodeNotAuthorized, "account not found")
+		}
+
+		// 同一用户下名称相同的有效圈子不允许重复创建。
+		existing, err := tx.Model(consts.TaskCircleTable).Ctx(ctx).
+			Fields("id").
+			Where("owner_user_id", userId).
+			Where("name", name).
+			Where("status", 1).
+			Where("deleted_at", 0).One()
+		if err != nil {
+			return err
+		}
+		if !existing.IsEmpty() {
+			return gerror.NewCode(gcode.CodeInvalidParameter, "circle name already exists")
+		}
+
+		// 免费版配额校验（配置开关默认关闭）。
+		if quota := utils.GetTaskQuotaConfig(ctx); quota.Enabled {
+			count, err := tx.Model(consts.TaskCircleTable).Ctx(ctx).
+				Where("owner_user_id", userId).Where("status", 1).Where("deleted_at", 0).Count()
+			if err != nil {
+				return err
+			}
+			if int(count) >= quota.MaxCircles {
+				return gerror.NewCode(gcode.CodeInvalidParameter, "circle quota exceeded")
+			}
+		}
+
 		circleId, err := tx.Model(consts.TaskCircleTable).Ctx(ctx).Data(map[string]any{
 			"owner_user_id": userId,
-			"name":          in.Name,
+			"name":          name,
 			"status":        1,
 		}).InsertAndGetId()
 		if err != nil {

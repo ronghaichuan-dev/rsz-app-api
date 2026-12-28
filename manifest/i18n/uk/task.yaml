@@ -81,6 +81,8 @@ member is not in your current circle: "Учасника немає у вашом
 "member reset task": "%s скинув завдання: %s"
 task occurrence is not finished: "Повторення завдання не завершено"
 circle quota exceeded: "Перевищено квоту кіл"
+circle name already exists: "Назва групи вже існує"
+circle name is required: "Назва групи обов’язкова"
 member quota exceeded: "Перевищено квоту учасників"
 "deadlineAt must be Unix seconds": "deadlineAt має бути часом Unix у секундах (10 цифр)"
 "deadlineAt is required for custom time limit": "deadlineAt потрібен для власного обмеження часу"

@@ -81,6 +81,8 @@ member is not in your current circle: "Mwanachama hayuko kwenye duara lako la sa
 "member reset task": "%s ameweka upya kazi: %s"
 task occurrence is not finished: "Kurudia kwa kazi hakujamalizika"
 circle quota exceeded: "Kikomo cha duara kimepitwa"
+circle name already exists: "Jina la kikundi tayari lipo"
+circle name is required: "Jina la kikundi linahitajika"
 member quota exceeded: "Kikomo cha wanachama kimepitwa"
 "deadlineAt must be Unix seconds": "deadlineAt lazima iwe sekunde za Unix (dijiti 10)"
 "deadlineAt is required for custom time limit": "deadlineAt inahitajika kwa kikomo maalum cha muda"

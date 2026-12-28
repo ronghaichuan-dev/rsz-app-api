@@ -81,6 +81,8 @@ member is not in your current circle: "உறுப்பினர் உங்�
 "member reset task": "%s பணியை மீட்டமைத்தார்: %s"
 task occurrence is not finished: "பணி நிகழ்வு முடிவடையவில்லை"
 circle quota exceeded: "வட்ட ஒதுக்கீடு தாண்டியது"
+circle name already exists: "குழுப் பெயர் ஏற்கனவே உள்ளது"
+circle name is required: "குழுப் பெயர் அவசியம்"
 member quota exceeded: "உறுப்பினர் ஒதுக்கீடு தாண்டியது"
 "deadlineAt must be Unix seconds": "deadlineAt விநாடிகளில் Unix நேர முத்திரையாக இருக்க வேண்டும் (10 இலக்கங்கள்)"
 "deadlineAt is required for custom time limit": "தனிப்பயன் நேர வரம்புக்கு deadlineAt தேவை"

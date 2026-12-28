@@ -104,6 +104,8 @@ const (
 	TaskAccountApple = "apple"
 	// TaskAccountInvite 表示邀请码账号。
 	TaskAccountInvite = "invite"
+	// TaskDetachedDeviceIdPrefix 是迁移设备绑定时用于释放旧设备占用的标识前缀。
+	TaskDetachedDeviceIdPrefix = "detached:"
 
 	// TaskRoleOwner 表示圈子所有者。
 	TaskRoleOwner = "owner"

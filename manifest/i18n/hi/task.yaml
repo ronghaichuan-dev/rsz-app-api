@@ -81,6 +81,8 @@ member is not in your current circle: "सदस्य आपके वर्त
 "member reset task": "%s ने कार्य रीसेट किया: %s"
 task occurrence is not finished: "कार्य की घटना समाप्त नहीं हुई है"
 circle quota exceeded: "सर्कल कोटा पार हो गया"
+circle name already exists: "समूह का नाम पहले से मौजूद है"
+circle name is required: "समूह का नाम आवश्यक है"
 member quota exceeded: "सदस्य कोटा पार हो गया"
 "deadlineAt must be Unix seconds": "deadlineAt Unix टाइमस्टैम्प सेकंड में होना चाहिए (10 अंक)"
 "deadlineAt is required for custom time limit": "कस्टम समय सीमा के लिए deadlineAt आवश्यक है"

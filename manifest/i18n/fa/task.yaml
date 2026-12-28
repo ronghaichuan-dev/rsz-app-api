@@ -81,6 +81,8 @@ member is not in your current circle: "عضو در حلقه فعلی شما نی
 "member reset task": "%s وظیفه را بازنشانی کرد: %s"
 task occurrence is not finished: "اجرای وظیفه به پایان نرسیده است"
 circle quota exceeded: "سهمیه حلقهها فراتر رفته است"
+circle name already exists: "نام گروه از قبل وجود دارد"
+circle name is required: "نام گروه الزامی است"
 member quota exceeded: "سهمیه اعضا فراتر رفته است"
 "deadlineAt must be Unix seconds": "deadlineAt باید برحسب ثانیههای Unix باشد (10 رقم)"
 "deadlineAt is required for custom time limit": "برای محدودیت زمانی سفارشی، deadlineAt لازم است"

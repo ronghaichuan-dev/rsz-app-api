@@ -81,6 +81,8 @@ member is not in your current circle: "Membrul nu este în cercul dumneavoastră
 "member reset task": "%s a resetat sarcina: %s"
 task occurrence is not finished: "Apariția sarcinii nu este terminată"
 circle quota exceeded: "Cota cercului a fost depășită"
+circle name already exists: "Numele grupului există deja"
+circle name is required: "Numele grupului este obligatoriu"
 member quota exceeded: "Cota membrilor a fost depășită"
 "deadlineAt must be Unix seconds": "deadlineAt trebuie să fie un timestamp Unix în secunde (10 cifre)"
 "deadlineAt is required for custom time limit": "Este necesar deadlineAt pentru limita de timp personalizată"

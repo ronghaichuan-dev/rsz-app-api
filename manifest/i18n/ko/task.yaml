@@ -81,6 +81,8 @@ member is not in your current circle: "해당 멤버가 현재 서클에 없습�
 "member reset task": "%s가 작업 초기화: %s"
 task occurrence is not finished: "작업이 완료되지 않아 초기화할 수 없습니다"
 circle quota exceeded: "서클 수 제한을 초과했습니다"
+circle name already exists: "그룹 이름이 이미 존재합니다"
+circle name is required: "그룹 이름은 필수입니다"
 member quota exceeded: "멤버 수 제한을 초과했습니다"
 "deadlineAt must be Unix seconds": "deadlineAt은 초 단위 Unix 타임스탬프(10자리)여야 합니다"
 "deadlineAt is required for custom time limit": "사용자 지정 시간 제한에는 deadlineAt이 필요합니다"

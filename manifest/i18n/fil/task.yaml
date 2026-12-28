@@ -81,6 +81,8 @@ member is not in your current circle: "Ang miyembro ay wala sa iyong kasalukuyan
 "member reset task": "Ni-reset ni %s ang task: %s"
 task occurrence is not finished: "Ang task occurrence ay hindi pa tapos"
 circle quota exceeded: "Lumampas sa quota ng circle"
+circle name already exists: "Umiiral na ang pangalan ng grupo"
+circle name is required: "Kinakailangan ang pangalan ng grupo"
 member quota exceeded: "Lumampas sa quota ng miyembro"
 "deadlineAt must be Unix seconds": "Ang deadlineAt ay dapat na Unix timestamp sa seconds (10 digits)"
 "deadlineAt is required for custom time limit": "Kailangan ang deadlineAt para sa custom time limit"

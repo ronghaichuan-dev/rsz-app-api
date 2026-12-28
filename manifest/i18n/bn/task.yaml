@@ -81,6 +81,8 @@ member is not in your current circle: "সদস্য আপনার বর্
 "member reset task": "%s কাজ রিসেট করেছে: %s"
 task occurrence is not finished: "কাজের সংঘটন শেষ হয়নি"
 circle quota exceeded: "সার্কেল কোটা অতিক্রম করেছে"
+circle name already exists: "গ্রুপের নামটি ইতিমধ্যেই রয়েছে"
+circle name is required: "গ্রুপের নাম আবশ্যক"
 member quota exceeded: "সদস্য কোটা অতিক্রম করেছে"
 "deadlineAt must be Unix seconds": "deadlineAt অবশ্যই সেকেন্ডে Unix টাইমস্ট্যাম্প হতে হবে (10 ডিজিট)"
 "deadlineAt is required for custom time limit": "কাস্টম সময়সীমার জন্য deadlineAt প্রয়োজন"

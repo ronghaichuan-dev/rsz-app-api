@@ -81,6 +81,8 @@ member is not in your current circle: "Mitglied ist nicht in deinem aktuellen Kr
 "member reset task": "%s hat Aufgabe zurückgesetzt: %s"
 task occurrence is not finished: "Aufgabe ist nicht abgeschlossen"
 circle quota exceeded: "Kreis-Kontingent überschritten"
+circle name already exists: "Der Gruppenname ist bereits vergeben"
+circle name is required: "Ein Gruppenname ist erforderlich"
 member quota exceeded: "Mitglieder-Kontingent überschritten"
 "deadlineAt must be Unix seconds": "deadlineAt muss ein Unix-Zeitstempel in Sekunden (10 Ziffern) sein"
 "deadlineAt is required for custom time limit": "deadlineAt ist für benutzerdefinierte Zeitbegrenzung erforderlich"

@@ -81,6 +81,8 @@ member is not in your current circle: "สมาชิกไม่ได้อ�
 "member reset task": "%s รีเซ็ตงาน: %s"
 task occurrence is not finished: "รอบของงานยังไม่สิ้นสุด"
 circle quota exceeded: "เกินโควต้าวงกลม"
+circle name already exists: "มีชื่อกลุ่มนี้อยู่แล้ว"
+circle name is required: "จำเป็นต้องระบุชื่อกลุ่ม"
 member quota exceeded: "เกินโควต้าสมาชิก"
 "deadlineAt must be Unix seconds": "deadlineAt ต้องเป็นการประทับเวลา Unix เป็นวินาที (10 หลัก)"
 "deadlineAt is required for custom time limit": "ต้องมี deadlineAt สำหรับข้อจำกัดเวลาที่กำหนดเอง"

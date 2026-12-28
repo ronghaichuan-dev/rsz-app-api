@@ -81,6 +81,8 @@ member is not in your current circle: "رکن آپ کے موجودہ سرکل م
 "member reset task": "%s نے کام ری سیٹ کیا: %s"
 task occurrence is not finished: "کام واقعہ ختم نہیں ہوا"
 circle quota exceeded: "سرکل کوٹا تجاوز کر گیا"
+circle name already exists: "گروپ کا نام پہلے سے موجود ہے"
+circle name is required: "گروپ کا نام ضروری ہے"
 member quota exceeded: "رکن کوٹا تجاوز کر گیا"
 "deadlineAt must be Unix seconds": "deadlineAt سیکنڈز میں Unix ٹائم اسٹامپ ہونا چاہیے (10 ہندسے)"
 "deadlineAt is required for custom time limit": "کسٹم وقت کی حد کے لیے deadlineAt درکار ہے"

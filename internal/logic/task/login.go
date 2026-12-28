@@ -27,9 +27,12 @@ func (s *sTask) Login(ctx context.Context, in v1.UserLoginReq) (*v1.LoginOutput,
 	default:
 		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "unsupported login type")
 	}
+	if loginType == consts.TaskAccountInvite {
+		return s.loginInvite(ctx, deviceId, in.InviteCode)
+	}
 
-	// 设备优先复用已有账号；再次使用邀请码登录时，还要在同一事务中处理本次邀请码。
-	out, err := s.loginByDevice(ctx, deviceId, loginType, in.InviteCode)
+	// 设备优先复用已有账号。
+	out, err := s.loginByDevice(ctx, deviceId)
 	if err != nil {
 		return nil, err
 	}
@@ -44,12 +47,12 @@ func (s *sTask) Login(ctx context.Context, in v1.UserLoginReq) (*v1.LoginOutput,
 	case consts.TaskAccountGoogle, consts.TaskAccountApple:
 		return s.loginOAuth(ctx, loginType, deviceId, in.IdentityToken)
 	default:
-		return s.loginInvite(ctx, deviceId, in.InviteCode)
+		return nil, gerror.NewCode(gcode.CodeInvalidParameter, "unsupported login type")
 	}
 }
 
-// loginByDevice 在设备已绑定账号时复用登录，并在邀请码登录时同步处理邀请码；设备无账号时返回 (nil, nil)。
-func (s *sTask) loginByDevice(ctx context.Context, deviceId, loginType, inviteCode string) (*v1.LoginOutput, error) {
+// loginByDevice 在设备已绑定账号时复用登录；设备无账号时返回 (nil, nil)。
+func (s *sTask) loginByDevice(ctx context.Context, deviceId string) (*v1.LoginOutput, error) {
 	var out *v1.LoginOutput
 	err := utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		account, err := s.findAccountByDevice(ctx, tx, deviceId)
@@ -58,11 +61,6 @@ func (s *sTask) loginByDevice(ctx context.Context, deviceId, loginType, inviteCo
 		}
 		if account == nil {
 			return nil
-		}
-		if loginType == consts.TaskAccountInvite {
-			if _, err = s.resolveInvitationJoin(ctx, tx, inviteCode, account["id"].Uint64(), account["display_name"].String()); err != nil {
-				return err
-			}
 		}
 		out, err = s.issueSession(ctx, tx, account)
 		return err
@@ -162,8 +160,7 @@ func (s *sTask) loginOAuth(ctx context.Context, provider, deviceId, identityToke
 	return out, err
 }
 
-// loginInvite 使用邀请码创建或复用游客账号并加入对应圈子。
-// 校验逻辑与已登录 join 路径共用 resolveInvitationJoin，保持同一套最严标准。
+// loginInvite 使用邀请码加入圈子；指定成员已有账号时迁移其设备绑定并复用原账号。
 func (s *sTask) loginInvite(ctx context.Context, deviceId, inviteCode string) (*v1.LoginOutput, error) {
 	inviteCode = strings.TrimSpace(inviteCode)
 	if inviteCode == "" {
@@ -171,24 +168,193 @@ func (s *sTask) loginInvite(ctx context.Context, deviceId, inviteCode string) (*
 	}
 	var out *v1.LoginOutput
 	err := utils.TaskDB(ctx).Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
-		account, err := s.createAccount(ctx, tx, map[string]any{
-			"audit_id":     utils.GenerateAuditId(),
-			"account_type": consts.TaskAccountInvite,
-			"display_name": "Member",
-			"device_id":    deviceId,
-		})
+		invite, err := tx.Model(consts.TaskInvitationTable+" i").Ctx(ctx).
+			LeftJoin(consts.TaskCircleTable+" c", "c.id = i.circle_id").
+			Fields("i.id,i.circle_id,i.bind_member_id,i.invite_role,c.status AS circle_status").
+			Where("i.invite_code", inviteCode).
+			Where("i.status", 1).
+			WhereGT("i.expires_at", utils.NowUnix()).One()
 		if err != nil {
 			return err
 		}
+		if invite.IsEmpty() || invite["circle_status"].Int() != 1 {
+			return gerror.NewCode(gcode.CodeInvalidParameter, "invite code is invalid or expired")
+		}
 
-		userId := account["id"].Uint64()
-		if _, err = s.resolveInvitationJoin(ctx, tx, inviteCode, userId, account["display_name"].String()); err != nil {
+		bindMemberId := invite["bind_member_id"].Uint64()
+		if bindMemberId > 0 {
+			member, queryErr := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
+				Where("id", bindMemberId).
+				Where("circle_id", invite["circle_id"]).
+				Where("status", 1).
+				Where("deleted_at", 0).One()
+			if queryErr != nil {
+				return queryErr
+			}
+			if member.IsEmpty() {
+				return gerror.NewCode(gcode.CodeInvalidParameter, "member not found in circle")
+			}
+
+			boundUserId := member["user_id"].Uint64()
+			if boundUserId > 0 {
+				account, queryErr := tx.Model(consts.TaskAccountTable).Ctx(ctx).
+					Where("id", boundUserId).
+					Where("status", consts.TaskAccountStatusActive).
+					Where("deleted_at", 0).LockUpdate().One()
+				if queryErr != nil {
+					return queryErr
+				}
+				if account.IsEmpty() {
+					return gerror.NewCode(gcode.CodeInvalidParameter, "member is already bound")
+				}
+
+				lockedMember, queryErr := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
+					Where("id", bindMemberId).
+					Where("circle_id", invite["circle_id"]).
+					Where("status", 1).
+					Where("deleted_at", 0).LockUpdate().One()
+				if queryErr != nil {
+					return queryErr
+				}
+				if lockedMember.IsEmpty() || lockedMember["user_id"].Uint64() != boundUserId {
+					return gerror.NewCode(gcode.CodeInvalidParameter, "member is already bound")
+				}
+				if err = transferAccountDeviceTx(ctx, tx, account, deviceId, ""); err != nil {
+					return err
+				}
+
+				if _, err = s.resolveInvitationJoin(ctx, tx, inviteCode, boundUserId, account["display_name"].String()); err != nil {
+					return err
+				}
+				account, err = tx.Model(consts.TaskAccountTable).Ctx(ctx).Where("id", boundUserId).One()
+				if err != nil {
+					return err
+				}
+				out, err = s.issueSession(ctx, tx, account)
+				return err
+			}
+		}
+
+		account, err := s.findAccountByDevice(ctx, tx, deviceId)
+		if err != nil {
+			return err
+		}
+		if account == nil {
+			account, err = s.createAccount(ctx, tx, map[string]any{
+				"audit_id":     utils.GenerateAuditId(),
+				"account_type": consts.TaskAccountInvite,
+				"display_name": "Member",
+				"device_id":    deviceId,
+			})
+			if err != nil {
+				return err
+			}
+		}
+		if _, err = s.resolveInvitationJoin(ctx, tx, inviteCode, account["id"].Uint64(), account["display_name"].String()); err != nil {
 			return err
 		}
 		out, err = s.issueSession(ctx, tx, account)
 		return err
 	})
 	return out, err
+}
+
+// currentSessionDeviceId 从当前有效会话读取设备编号和令牌摘要，供已登录用户重新绑定成员时同步账号设备。
+func currentSessionDeviceId(ctx context.Context, tx gdb.TX, userId uint64) (string, string, error) {
+	token, ok := ctx.Value(consts.CtxTokenKey).(string)
+	if !ok || strings.TrimSpace(token) == "" {
+		return "", "", gerror.NewCode(gcode.CodeNotAuthorized, "authorization token is required")
+	}
+	tokenHash := utils.Sha256Hex(strings.TrimSpace(token))
+	session, err := tx.Model(consts.TaskIdentitySessionTable).Ctx(ctx).
+		Fields("device_id").
+		Where("user_id", userId).
+		Where("token_hash", tokenHash).
+		Where("revoked_at IS NULL").
+		WhereGT("expires_at", utils.NowUnix()).One()
+	if err != nil {
+		return "", "", err
+	}
+	if session.IsEmpty() {
+		return "", "", gerror.NewCode(gcode.CodeNotAuthorized, "authorization session is invalid or expired")
+	}
+	deviceId := strings.TrimSpace(session["device_id"].String())
+	if deviceId == "" {
+		return "", "", gerror.NewCode(gcode.CodeInvalidParameter, "deviceId is required")
+	}
+	return deviceId, tokenHash, nil
+}
+
+// transferAccountDeviceTx 将既有账号迁移到新设备；保留指定会话时只撤销其他旧会话。
+func transferAccountDeviceTx(ctx context.Context, tx gdb.TX, account gdb.Record, deviceId, keepTokenHash string) error {
+	userId := account["id"].Uint64()
+	oldDeviceId := account["device_id"].String()
+
+	// 先释放新设备上其他账号占用的设备号，避免游客账号的条件唯一索引冲突。
+	deviceAccounts, err := tx.Model(consts.TaskAccountTable).Ctx(ctx).
+		Where("device_id", deviceId).
+		Where("status", consts.TaskAccountStatusActive).
+		Where("deleted_at", 0).
+		WhereNot("id", userId).
+		OrderAsc("id").LockUpdate().All()
+	if err != nil {
+		return err
+	}
+	for _, other := range deviceAccounts {
+		otherUserId := other["id"].Uint64()
+		detachedDeviceId := consts.TaskDetachedDeviceIdPrefix + utils.Uint64String(otherUserId) + ":" + utils.GenerateAuditId()
+		if _, err = tx.Model(consts.TaskAccountTable).Ctx(ctx).Where("id", otherUserId).
+			Data(map[string]any{"device_id": detachedDeviceId}).Update(); err != nil {
+			return err
+		}
+		if _, err = tx.Model(consts.TaskAccountBindingTable).Ctx(ctx).
+			Where("user_id", otherUserId).Where("device_id", deviceId).
+			Data(map[string]any{"device_id": detachedDeviceId}).Update(); err != nil {
+			return err
+		}
+		if _, err = tx.Model(consts.TaskIdentitySessionTable).Ctx(ctx).
+			Where("user_id", otherUserId).Where("device_id", deviceId).Where("revoked_at IS NULL").
+			Data(map[string]any{"revoked_at": utils.NowUnix()}).Update(); err != nil {
+			return err
+		}
+		if _, err = tx.Model(consts.TaskDeviceNotificationTable).Ctx(ctx).
+			Where("user_id", otherUserId).Where("device_id", deviceId).Delete(); err != nil {
+			return err
+		}
+	}
+
+	if oldDeviceId != deviceId {
+		if _, err = tx.Model(consts.TaskAccountTable).Ctx(ctx).Where("id", userId).
+			Data(map[string]any{"device_id": deviceId}).Update(); err != nil {
+			return err
+		}
+		if _, err = tx.Model(consts.TaskAccountBindingTable).Ctx(ctx).
+			Where("user_id", userId).Data(map[string]any{"device_id": deviceId}).Update(); err != nil {
+			return err
+		}
+		sessions := tx.Model(consts.TaskIdentitySessionTable).Ctx(ctx).
+			Where("user_id", userId).Where("revoked_at IS NULL")
+		if keepTokenHash != "" {
+			sessions = sessions.WhereNot("token_hash", keepTokenHash)
+		}
+		if _, err = sessions.Data(map[string]any{"revoked_at": utils.NowUnix()}).Update(); err != nil {
+			return err
+		}
+		if keepTokenHash != "" {
+			if _, err = tx.Model(consts.TaskIdentitySessionTable).Ctx(ctx).
+				Where("user_id", userId).Where("token_hash", keepTokenHash).Where("revoked_at IS NULL").
+				Data(map[string]any{"device_id": deviceId}).Update(); err != nil {
+				return err
+			}
+		}
+	}
+	if oldDeviceId != "" && oldDeviceId != deviceId {
+		if _, err = tx.Model(consts.TaskDeviceNotificationTable).Ctx(ctx).
+			Where("user_id", userId).Where("device_id", oldDeviceId).Delete(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // findGuestByDevice 查询同设备游客账号。

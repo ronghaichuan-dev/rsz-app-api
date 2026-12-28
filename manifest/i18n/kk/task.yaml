@@ -81,6 +81,8 @@ member is not in your current circle: "Мүше ағымдағы шеңбері�
 "member reset task": "%s тапсырманы қалпына келтірді: %s"
 task occurrence is not finished: "Тапсырма оқиғасы аяқталмаған"
 circle quota exceeded: "Шеңбер лимиті асып кетті"
+circle name already exists: "Топ атауы бұрыннан бар"
+circle name is required: "Топ атауы міндетті"
 member quota exceeded: "Мүше лимиті асып кетті"
 "deadlineAt must be Unix seconds": "deadlineAt Unix секундындағы уақыт белгісі (10 сан) болуы керек"
 "deadlineAt is required for custom time limit": "Реттелетін уақыт шегі үшін deadlineAt қажет"

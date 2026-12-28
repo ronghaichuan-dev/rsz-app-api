@@ -81,6 +81,8 @@ member is not in your current circle: "Lid bevindt zich niet in uw huidige cirke
 "member reset task": "%s heeft taak opnieuw ingesteld: %s"
 task occurrence is not finished: "Taakgebeurtenis is niet afgerond"
 circle quota exceeded: "Cirkelquotum overschreden"
+circle name already exists: "De groepsnaam bestaat al"
+circle name is required: "Een groepsnaam is verplicht"
 member quota exceeded: "Ledenquotum overschreden"
 "deadlineAt must be Unix seconds": "deadlineAt moet een Unix-tijdstempel in seconden zijn (10 cijfers)"
 "deadlineAt is required for custom time limit": "deadlineAt is vereist voor een aangepaste tijdsduur"

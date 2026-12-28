@@ -81,6 +81,8 @@ member is not in your current circle: "Le membre n'est pas dans votre cercle act
 "member reset task": "%s a réinitialisé la tâche : %s"
 task occurrence is not finished: "La tâche n'est pas terminée"
 circle quota exceeded: "Quota de cercles dépassé"
+circle name already exists: "Le nom du groupe existe déjà"
+circle name is required: "Le nom du groupe est obligatoire"
 member quota exceeded: "Quota de membres dépassé"
 "deadlineAt must be Unix seconds": "deadlineAt doit être un horodatage Unix en secondes (10 chiffres)"
 "deadlineAt is required for custom time limit": "deadlineAt est requis pour une limite de temps personnalisée"

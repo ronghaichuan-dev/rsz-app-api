@@ -14,9 +14,10 @@ import (
 
 // invitationJoinResult 是邀请码加入成功后的结果。
 type invitationJoinResult struct {
-	CircleId uint64
-	MemberId uint64
-	Role     string
+	CircleId      uint64
+	MemberId      uint64
+	Role          string
+	MemberRebound bool
 }
 
 // resolveInvitationJoin 是邀请码加入的统一实现，两条路径（未登录 invite 登录、已登录 join）
@@ -26,7 +27,7 @@ type invitationJoinResult struct {
 //  3. 已是该圈子成员时默认幂等返回；邀请码明确绑定到另一成员档案时切换绑定；
 //  4. 绑定指定成员时，成员必须属于该圈子、status=1，且未被其他账号绑定；
 //  5. CAS 标记邀请码已用，防止并发重复使用；
-//  6. 设为当前圈子。
+//  6. 设为当前圈子，并返回是否发生成员重新绑定供调用方同步账号设备。
 func (s *sTask) resolveInvitationJoin(ctx context.Context, tx gdb.TX, inviteCode string, userId uint64, displayName string) (*invitationJoinResult, error) {
 	code := strings.TrimSpace(inviteCode)
 	if code == "" {
@@ -47,6 +48,21 @@ func (s *sTask) resolveInvitationJoin(ctx context.Context, tx gdb.TX, inviteCode
 	circleId := invite["circle_id"].Uint64()
 	role := invite["invite_role"].String()
 	if invite["owner_user_id"].Uint64() == userId {
+		if invite["bind_member_id"].Uint64() > 0 {
+			target, queryErr := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
+				Where("id", invite["bind_member_id"]).
+				Where("circle_id", circleId).
+				Where("user_id", userId).
+				Where("status", 1).One()
+			if queryErr != nil {
+				return nil, queryErr
+			}
+			if !target.IsEmpty() {
+				if err = consumeInvitationTx(ctx, tx, invite, userId); err != nil {
+					return nil, err
+				}
+			}
+		}
 		if err = saveCircleSelectionTx(ctx, tx, userId, circleId); err != nil {
 			return nil, err
 		}
@@ -89,10 +105,15 @@ func (s *sTask) resolveInvitationJoin(ctx context.Context, tx gdb.TX, inviteCode
 			if err = saveCircleSelectionTx(ctx, tx, userId, circleId); err != nil {
 				return nil, err
 			}
-			return &invitationJoinResult{CircleId: circleId, MemberId: bindMemberId, Role: bindRecord["role"].String()}, nil
+			return &invitationJoinResult{CircleId: circleId, MemberId: bindMemberId, Role: bindRecord["role"].String(), MemberRebound: true}, nil
 		}
 		if err = saveCircleSelectionTx(ctx, tx, userId, circleId); err != nil {
 			return nil, err
+		}
+		if bindMemberId == existing["id"].Uint64() {
+			if err = consumeInvitationTx(ctx, tx, invite, userId); err != nil {
+				return nil, err
+			}
 		}
 		return &invitationJoinResult{
 			CircleId: circleId,
@@ -102,6 +123,7 @@ func (s *sTask) resolveInvitationJoin(ctx context.Context, tx gdb.TX, inviteCode
 	}
 
 	memberId := uint64(0)
+	memberRebound := false
 	if bindMemberId := invite["bind_member_id"].Uint64(); bindMemberId > 0 {
 		// 绑定指定成员：必须属于该圈子、未删除，且未被其他账号绑定。
 		bindRecord, err := tx.Model(consts.TaskCircleMemberTable).Ctx(ctx).
@@ -120,6 +142,7 @@ func (s *sTask) resolveInvitationJoin(ctx context.Context, tx gdb.TX, inviteCode
 			return nil, err
 		}
 		memberId = bindMemberId
+		memberRebound = true
 		role = bindRecord["role"].String()
 	} else {
 		if strings.TrimSpace(displayName) == "" {
@@ -137,7 +160,7 @@ func (s *sTask) resolveInvitationJoin(ctx context.Context, tx gdb.TX, inviteCode
 	if err = saveCircleSelectionTx(ctx, tx, userId, circleId); err != nil {
 		return nil, err
 	}
-	return &invitationJoinResult{CircleId: circleId, MemberId: memberId, Role: role}, nil
+	return &invitationJoinResult{CircleId: circleId, MemberId: memberId, Role: role, MemberRebound: memberRebound}, nil
 }
 
 // consumeInvitationTx 以状态条件原子消费邀请码，防止并发重复绑定。

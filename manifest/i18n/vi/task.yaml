@@ -81,6 +81,8 @@ member is not in your current circle: "Thành viên không có trong nhóm hiệ
 "member reset task": "%s đã đặt lại nhiệm vụ: %s"
 task occurrence is not finished: "Lần xuất hiện của nhiệm vụ chưa kết thúc"
 circle quota exceeded: "Vượt quá hạn mức nhóm"
+circle name already exists: "Tên nhóm đã tồn tại"
+circle name is required: "Cần có tên nhóm"
 member quota exceeded: "Vượt quá hạn mức thành viên"
 "deadlineAt must be Unix seconds": "deadlineAt phải là dấu thời gian Unix tính bằng giây (10 chữ số)"
 "deadlineAt is required for custom time limit": "Cần cung cấp deadlineAt cho giới hạn thời gian tùy chỉnh"

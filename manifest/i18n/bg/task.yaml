@@ -81,6 +81,8 @@ member is not in your current circle: "Членът не е в текущия в
 "member reset task": "%s нулира задача: %s"
 task occurrence is not finished: "Появата на задачата не е приключена"
 circle quota exceeded: "Надвишена е квотата на кръга"
+circle name already exists: "Името на групата вече съществува"
+circle name is required: "Името на групата е задължително"
 member quota exceeded: "Надвишена е квотата на членовете"
 "deadlineAt must be Unix seconds": "deadlineAt трябва да бъде Unix timestamp в секунди (10 цифри)"
 "deadlineAt is required for custom time limit": "Изисква се deadlineAt за персонализирано времево ограничение"

@@ -81,6 +81,8 @@ member is not in your current circle: "Medlemmet er ikke i din nåværende sirke
 "member reset task": "%s tilbakestilte oppgaven: %s"
 task occurrence is not finished: "Oppgaveforekomsten er ikke avsluttet"
 circle quota exceeded: "Sirkelkvote overskredet"
+circle name already exists: "Gruppenavnet finnes allerede"
+circle name is required: "Gruppenavn er påkrevd"
 member quota exceeded: "Medlemskvote overskredet"
 "deadlineAt must be Unix seconds": "deadlineAt må være et Unix-tidsstempel i sekunder (10 sifre)"
 "deadlineAt is required for custom time limit": "deadlineAt er påkrevd for tilpasset tidsgrense"

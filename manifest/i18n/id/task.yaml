@@ -81,6 +81,8 @@ member is not in your current circle: "Anggota tidak ada di lingkaran Anda saat 
 "member reset task": "%s mengatur ulang tugas: %s"
 task occurrence is not finished: "Kejadian tugas belum selesai"
 circle quota exceeded: "Kuota lingkaran terlampaui"
+circle name already exists: "Nama grup sudah ada"
+circle name is required: "Nama grup wajib diisi"
 member quota exceeded: "Kuota anggota terlampaui"
 "deadlineAt must be Unix seconds": "deadlineAt harus berupa timestamp Unix dalam detik (10 digit)"
 "deadlineAt is required for custom time limit": "deadlineAt diperlukan untuk batas waktu kustom"
