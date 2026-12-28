@@ -402,6 +402,28 @@ func (s *sKids) ListCircleMembers(ctx context.Context, in v1.CircleMemberListInp
 			out.Managers = append(out.Managers, item)
 		}
 	}
+	ownerUserId := circle["owner_user_id"].Uint64()
+	// 创建者关系记录缺失或角色不再是 admin 时，按圈子创建者账号编号补取资料。
+	if out.Owner.UserId == 0 && ownerUserId > 0 {
+		owner, err := utils.KidsDB(ctx).Model(consts.KidsUserTable).Ctx(ctx).
+			Fields("id,nickname,avatar,created_at").
+			Where("id", ownerUserId).
+			One()
+		if err != nil {
+			return nil, err
+		}
+		if !owner.IsEmpty() {
+			out.Owner = v1.CircleMemberItem{
+				UserId:    owner["id"].Uint64(),
+				Name:      owner["nickname"].String(),
+				Avatar:    owner["avatar"].String(),
+				Role:      v1.CircleRoleAdmin,
+				Bound:     true,
+				IsOwner:   true,
+				CreatedAt: utils.ParseDBTime(owner["created_at"].Val()),
+			}
+		}
+	}
 	memberRecords, err := utils.KidsDB(ctx).Model(consts.KidsFamilyMemberTable).Ctx(ctx).
 		Where("circle_id", in.CircleId).
 		Where("deleted_at IS NULL").
